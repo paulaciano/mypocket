@@ -54,9 +54,10 @@ sides move or neither does, under any level of concurrency.
 
 ### Cash-out (withdrawal)
 A customer withdraws money to an external account. The system checks the available balance and the
-operational limits, reserves the money immediately and answers that the withdrawal is pending. Later
-the provider confirms or rejects it through a signed webhook. If it is rejected, the money returns to
-the wallet.
+operational limits, reserves the money immediately and answers that the withdrawal is pending. In the
+background it asks the payment provider to pay it out, retrying if the provider is unavailable. Later
+the provider confirms or rejects it through a signed webhook. If it is rejected, or the provider
+confirms it cancelled a payout that was not settled in time, the money returns to the wallet.
 
 ### Operational limits
 - Maximum amount per operation (transfers and withdrawals), per currency.
@@ -83,7 +84,7 @@ exposed to Prometheus and shown in a Grafana dashboard.
 
 - User interface.
 - Currency conversion between ARS and USD.
-- Real banking or card integrations: the payment provider is simulated.
+- Real banking or card integrations: the payment provider and its payout API are simulated.
 - Identity verification (KYC), password recovery, refresh tokens, multi-factor authentication.
 - Fees, interest, refunds of P2P transfers, scheduled or recurring payments.
 - Reopening closed wallets.

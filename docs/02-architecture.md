@@ -6,6 +6,7 @@
 flowchart LR
     C[Customer / Admin] -->|REST + JWT| WC
     P[Payment provider<br/>simulated] -->|signed webhooks| WC
+    WC -->|payout requests and cancellations| P
     subgraph Platform
         WC[wallet-core<br/>Spring Boot] -->|SQL| PG[(PostgreSQL)]
         WC -->|outbox relay| K[(Kafka)]
@@ -75,7 +76,7 @@ com.amillioncodelines.mypocket.walletcore
 ├── ledger/      # transactions, entries, balance updates, history
 ├── cashin/
 ├── transfer/
-├── cashout/     # withdrawals, limits, provider confirmation
+├── cashout/     # withdrawals, limits, payout requests, provider confirmation
 ├── idempotency/
 ├── rejection/   # record of operations rejected by a business rule
 ├── events/      # outbox, relay, Kafka consumer of fraud alerts
@@ -134,3 +135,4 @@ sequenceDiagram
 | [0008](adr/0008-signed-provider-webhooks.md) | HMAC-signed webhooks from the payment provider |
 | [0009](adr/0009-money-representation.md) | Money representation |
 | [0010](adr/0010-platform-generated-identifiers.md) | Platform-generated identifiers instead of personal data |
+| [0011](adr/0011-payout-requests-with-retries-and-confirmed-cancellation.md) | Payout requests with retries and confirmed cancellation |
