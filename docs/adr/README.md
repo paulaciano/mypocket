@@ -16,3 +16,4 @@ each other.
 | [0008](0008-signed-provider-webhooks.md) | HMAC-signed webhooks from the payment provider | Accepted |
 | [0009](0009-money-representation.md) | Money representation | Accepted |
 | [0010](0010-platform-generated-identifiers.md) | Platform-generated identifiers instead of personal data | Accepted |
+| [0011](0011-payout-requests-with-retries-and-confirmed-cancellation.md) | Payout requests with retries and confirmed cancellation | Accepted |
