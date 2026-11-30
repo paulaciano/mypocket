@@ -61,6 +61,9 @@ public class Withdrawal {
     @Column(name = "payout_accepted_at")
     private Instant payoutAcceptedAt;
 
+    @Column(name = "provider_reference")
+    private String providerReference;
+
     protected Withdrawal() {}
 
     private Withdrawal(UUID walletId, Money money, String destination, Instant createdAt) {
@@ -104,6 +107,22 @@ public class Withdrawal {
         payoutAttempts++;
         payoutState = PayoutState.CANCELLATION_REQUESTED;
         nextAttemptAt = now;
+    }
+
+    /** CO6–CO8: the provider's outcome; no further payout step is due. The caller moves the money. */
+    public void settle(WithdrawalStatus outcome, String reference, Instant now) {
+        if (status != WithdrawalStatus.PENDING || outcome == WithdrawalStatus.PENDING) {
+            throw new IllegalStateException("Cannot settle a " + status + " withdrawal as " + outcome);
+        }
+        status = outcome;
+        providerReference = reference;
+        settledAt = now;
+        nextAttemptAt = null;
+    }
+
+    /** CO8: the same outcome with the same reference repeats the settlement already applied. */
+    public boolean isSettledAs(WithdrawalStatus outcome, String reference) {
+        return status == outcome && reference.equals(providerReference);
     }
 
     private void requirePayoutState(PayoutState expected) {
@@ -154,5 +173,9 @@ public class Withdrawal {
 
     public Instant payoutAcceptedAt() {
         return payoutAcceptedAt;
+    }
+
+    public String providerReference() {
+        return providerReference;
     }
 }

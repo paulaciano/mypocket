@@ -1,12 +1,13 @@
 package com.amillioncodelines.mypocket.walletcore.cashin;
 
-import static com.amillioncodelines.mypocket.walletcore.cashin.ProviderWebhook.signed;
+import static com.amillioncodelines.mypocket.walletcore.ProviderWebhook.signed;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.amillioncodelines.mypocket.walletcore.IntegrationTest;
+import com.amillioncodelines.mypocket.walletcore.ProviderWebhook;
 import com.amillioncodelines.mypocket.walletcore.shared.domain.Currency;
 import com.amillioncodelines.mypocket.walletcore.user.application.RegistrationService;
 import com.amillioncodelines.mypocket.walletcore.wallet.domain.AccountNumber;
