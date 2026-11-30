@@ -56,6 +56,11 @@ mypocket:
       USD: 10000.00
   # CO4: the calendar day of the daily limits.
   time-zone: America/Argentina/Buenos_Aires
+  # CO10-CO12, ADR-0011: payout requests to the provider.
+  payout:
+    initial-delay: 1s
+    max-delay: 10m
+    retry-window: 6h
   admin:
     email: ${MYPOCKET_ADMIN_EMAIL:}
     password: ${MYPOCKET_ADMIN_PASSWORD:}

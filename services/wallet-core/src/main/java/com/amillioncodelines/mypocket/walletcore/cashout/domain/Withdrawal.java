@@ -47,6 +47,20 @@ public class Withdrawal {
     @Column(name = "settled_at")
     private Instant settledAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payout_state", nullable = false)
+    private PayoutState payoutState;
+
+    @Column(name = "payout_attempts", nullable = false)
+    private int payoutAttempts;
+
+    /** When the next payout step is due; {@code null} while waiting for the provider. */
+    @Column(name = "next_attempt_at")
+    private Instant nextAttemptAt;
+
+    @Column(name = "payout_accepted_at")
+    private Instant payoutAcceptedAt;
+
     protected Withdrawal() {}
 
     private Withdrawal(UUID walletId, Money money, String destination, Instant createdAt) {
@@ -56,11 +70,46 @@ public class Withdrawal {
         this.destination = destination;
         this.status = WithdrawalStatus.PENDING;
         this.createdAt = createdAt;
+        this.payoutState = PayoutState.TO_REQUEST;
+        this.nextAttemptAt = createdAt;
     }
 
-    /** CO5: the withdrawal starts {@code PENDING}; its money is moved to transit by the caller. */
+    /**
+     * CO5, CO10: the withdrawal starts {@code PENDING}, with its payout due at once; its money is moved to transit
+     * by the caller.
+     */
     public static Withdrawal request(UUID walletId, Money money, String destination, Instant now) {
         return new Withdrawal(walletId, money, destination, now);
+    }
+
+    /** CO10: the provider accepted the payout and has to settle it. */
+    public void payoutAccepted(Instant now) {
+        requirePayoutState(PayoutState.TO_REQUEST);
+        payoutAttempts++;
+        payoutState = PayoutState.REQUESTED;
+        payoutAcceptedAt = now;
+        nextAttemptAt = null;
+    }
+
+    /** CO11: the request failed and is tried again at {@code nextAttempt}. */
+    public void payoutFailed(Instant nextAttempt) {
+        requirePayoutState(PayoutState.TO_REQUEST);
+        payoutAttempts++;
+        nextAttemptAt = nextAttempt;
+    }
+
+    /** CO12: the request could not be delivered within its retry window; the payout has to be cancelled. */
+    public void payoutUndelivered(Instant now) {
+        requirePayoutState(PayoutState.TO_REQUEST);
+        payoutAttempts++;
+        payoutState = PayoutState.CANCELLATION_REQUESTED;
+        nextAttemptAt = now;
+    }
+
+    private void requirePayoutState(PayoutState expected) {
+        if (status != WithdrawalStatus.PENDING || payoutState != expected) {
+            throw new IllegalStateException("Payout is " + status + "/" + payoutState + ", expected " + expected);
+        }
     }
 
     public UUID id() {
@@ -89,5 +138,21 @@ public class Withdrawal {
 
     public Instant settledAt() {
         return settledAt;
+    }
+
+    public PayoutState payoutState() {
+        return payoutState;
+    }
+
+    public int payoutAttempts() {
+        return payoutAttempts;
+    }
+
+    public Instant nextAttemptAt() {
+        return nextAttemptAt;
+    }
+
+    public Instant payoutAcceptedAt() {
+        return payoutAcceptedAt;
     }
 }

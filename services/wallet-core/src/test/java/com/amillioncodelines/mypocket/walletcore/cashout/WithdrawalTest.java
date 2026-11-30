@@ -447,8 +447,9 @@ class WithdrawalTest {
     private void insertWithdrawal(Wallet wallet, String amount, String status, Instant createdAt) {
         jdbc.update(
                 """
-                insert into withdrawals (id, wallet_id, currency, amount, destination, status, created_at, settled_at)
-                values (gen_random_uuid(), ?, ?, ?, 'earlier', ?, ?, ?)""",
+                insert into withdrawals (id, wallet_id, currency, amount, destination, status, created_at, settled_at,
+                    payout_state, payout_attempts)
+                values (gen_random_uuid(), ?, ?, ?, 'earlier', ?, ?, ?, 'REQUESTED', 1)""",
                 wallet.id(),
                 wallet.currency().name(),
                 new BigDecimal(amount),

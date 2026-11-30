@@ -35,7 +35,7 @@ erDiagram
 | **Wallet** | id, account number (customer wallets), owner (user, or none for system wallets), kind (`CUSTOMER`, `SYSTEM`), system purpose, currency, status, status reason, balance, created at |
 | **Transaction** | id, type (`CASH_IN`, `TRANSFER`, `WITHDRAWAL`, `WITHDRAWAL_SETTLEMENT`, `WITHDRAWAL_REVERSAL`), currency, amount, external reference (the provider reference of a cash-in, the withdrawal id of a withdrawal and its settlement or reversal), description (transfers), created at |
 | **LedgerEntry** | id, transaction, wallet, direction (`DEBIT`, `CREDIT`), amount, created at |
-| **Withdrawal** | id, wallet, amount, destination (external account), status (`PENDING`, `COMPLETED`, `FAILED`), payout state (to request, requested, cancellation requested), payout attempts and next attempt time, provider reference, created at, settled at |
+| **Withdrawal** | id, wallet, amount, destination (external account), status (`PENDING`, `COMPLETED`, `FAILED`), payout state (to request, requested, cancellation requested), payout attempts, next attempt time and when the provider accepted the payout, provider reference, created at, settled at |
 | **IdempotencyRecord** | user, key, request fingerprint, response status, response body, created at |
 | **RejectedOperation** | id, type (`CASH_IN`, `TRANSFER`, `WITHDRAWAL`), reason (the error code), user (customer operations), provider reference (cash-ins), source wallet, destination account number, currency, amount, created at |
 | **OutboxEvent** | id, type, aggregate key, payload (JSON), created at, published at |
@@ -148,10 +148,10 @@ The balance of a wallet is `sum(CREDIT) − sum(DEBIT)` of its entries.
 - **CO7** `COMPLETED` moves the money from `WITHDRAWALS_IN_TRANSIT` to `EXTERNAL`. `FAILED` returns it to the customer wallet.
 - **CO8** Only `PENDING` withdrawals can be settled. Repeating the same outcome is accepted with no effect; a different outcome for a settled withdrawal is rejected.
 - **CO9** Settlement is applied whatever the wallet status (W4).
-- **CO10** The payout of a requested withdrawal is asked from the provider in the background, never inside the customer's request, and always with the withdrawal id, so the provider pays it at most once ([ADR-0011](adr/0011-payout-requests-with-retries-and-confirmed-cancellation.md)).
-- **CO11** A failed payout request is retried with exponential backoff and jitter (1 s, doubling, at most 10 minutes apart) for up to 6 hours.
+- **CO10** The payout of a withdrawal is requested from the provider right after the withdrawal is stored, never inside the customer's request, and always with the withdrawal id, so the provider pays it at most once ([ADR-0011](adr/0011-payout-requests-with-retries-and-confirmed-cancellation.md)).
+- **CO11** A failed payout request is retried with exponential backoff and jitter (about 1 s, doubling, at most 10 minutes apart) for up to 6 hours after the withdrawal was requested. Pending retries survive a restart.
 - **CO12** If the provider has not settled a withdrawal 24 hours after accepting its payout, or the payout request could not be delivered within its retry window, the platform asks the provider to cancel the payout.
-- **CO13** Money returns to the wallet only when the provider confirms the cancellation (the withdrawal becomes `FAILED`). If the provider reports the payout as paid, the withdrawal becomes `COMPLETED`. If it is still in progress, the platform asks again every 15 minutes. Money never both leaves through the provider and returns to the wallet.
+- **CO13** Money returns to the wallet only when the provider confirms the cancellation (the withdrawal becomes `FAILED`). If the provider reports the payout as paid, the withdrawal becomes `COMPLETED`. If it is still in progress, the platform asks again 15 minutes later. Money never both leaves through the provider and returns to the wallet.
 
 ### Fraud (F)
 - **F1** The fraud detector raises an alert asking for `DEBIT_BLOCKED` when a wallet sends more than N transfers within any 60-second window (N configurable, default 10).
@@ -181,6 +181,7 @@ The balance of a wallet is `sum(CREDIT) − sum(DEBIT)` of its entries.
 |---|---|
 | Platform time zone | `America/Argentina/Buenos_Aires` |
 | Fraud rule: max transfers per 60 s | 10 |
+| Payout request retry delay | 1 second, doubling up to 10 minutes |
 | Payout request retry window | 6 hours |
 | Payout settlement deadline | 24 hours after the provider accepts it |
-| Payout cancellation re-check | every 15 minutes |
+| Payout cancellation re-check | 15 minutes after an "in progress" answer |
