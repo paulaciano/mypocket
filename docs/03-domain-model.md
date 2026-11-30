@@ -35,7 +35,7 @@ erDiagram
 | **Wallet** | id, account number (customer wallets), owner (user, or none for system wallets), kind (`CUSTOMER`, `SYSTEM`), system purpose, currency, status, status reason, balance, created at |
 | **Transaction** | id, type (`CASH_IN`, `TRANSFER`, `WITHDRAWAL`, `WITHDRAWAL_SETTLEMENT`, `WITHDRAWAL_REVERSAL`), currency, amount, external reference (the provider reference of a cash-in, the withdrawal id of a withdrawal and its settlement or reversal), description (transfers), created at |
 | **LedgerEntry** | id, transaction, wallet, direction (`DEBIT`, `CREDIT`), amount, created at |
-| **Withdrawal** | id, wallet, amount, destination (external account), status (`PENDING`, `COMPLETED`, `FAILED`), payout state (to request, requested, cancellation requested), payout attempts and next attempt time, provider reference, created at, settled at |
+| **Withdrawal** | id, wallet, amount, destination (external account), status (`PENDING`, `COMPLETED`, `FAILED`), payout state (to request, requested, cancellation requested), payout attempts, next attempt time and when the provider accepted the payout, provider reference, created at, settled at |
 | **IdempotencyRecord** | user, key, request fingerprint, response status, response body, created at |
 | **RejectedOperation** | id, type (`CASH_IN`, `TRANSFER`, `WITHDRAWAL`), reason (the error code), user (customer operations), provider reference (cash-ins), source wallet, destination account number, currency, amount, created at |
 | **OutboxEvent** | id, type, aggregate key, payload (JSON), created at, published at |
@@ -181,6 +181,8 @@ The balance of a wallet is `sum(CREDIT) − sum(DEBIT)` of its entries.
 |---|---|
 | Platform time zone | `America/Argentina/Buenos_Aires` |
 | Fraud rule: max transfers per 60 s | 10 |
+| Payout requests: how often due ones are looked for | every second |
+| Payout request retry delay | 1 second, doubling up to 10 minutes |
 | Payout request retry window | 6 hours |
 | Payout settlement deadline | 24 hours after the provider accepts it |
 | Payout cancellation re-check | every 15 minutes |

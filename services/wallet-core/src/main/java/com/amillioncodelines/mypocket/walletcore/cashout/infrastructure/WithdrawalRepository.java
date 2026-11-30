@@ -3,6 +3,7 @@ package com.amillioncodelines.mypocket.walletcore.cashout.infrastructure;
 import com.amillioncodelines.mypocket.walletcore.cashout.domain.Withdrawal;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -16,4 +17,16 @@ public interface WithdrawalRepository extends JpaRepository<Withdrawal, UUID> {
               and w.createdAt >= :from
               and w.status <> com.amillioncodelines.mypocket.walletcore.cashout.domain.WithdrawalStatus.FAILED""")
     BigDecimal withdrawnSince(UUID walletId, Instant from);
+
+    /**
+     * CO10, ADR-0011: locks one pending withdrawal whose payout request is due. Rows another dispatcher holds are
+     * skipped, so two dispatchers never send the same request at the same time.
+     */
+    @Query(value = """
+            select * from withdrawals
+            where status = 'PENDING' and payout_state = 'TO_REQUEST' and next_attempt_at <= :now
+            order by next_attempt_at
+            limit 1
+            for update skip locked""", nativeQuery = true)
+    Optional<Withdrawal> lockDuePayoutRequest(Instant now);
 }
