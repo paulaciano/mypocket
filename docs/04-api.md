@@ -32,7 +32,7 @@ development profile only, it is served at `/v3/api-docs`, with Swagger UI at `/s
 | 400 | Invalid field, path or query parameter (`VALIDATION_ERROR`, with an `errors` list of `field` and `message`) or malformed body / unknown fields (`MALFORMED_REQUEST`) |
 | 401 | Missing or invalid token (`UNAUTHORIZED`), wrong login credentials (`INVALID_CREDENTIALS`), missing, invalid or expired webhook signature (`INVALID_SIGNATURE`) |
 | 403 | Authenticated but not allowed for the role: a customer calling an admin endpoint or an administrator calling a customer endpoint (`FORBIDDEN`) |
-| 404 | Resource does not exist or belongs to someone else (W10), for example `WALLET_NOT_FOUND`, `TRANSFER_NOT_FOUND` |
+| 404 | Resource does not exist or belongs to someone else (W10), for example `WALLET_NOT_FOUND`, `TRANSFER_NOT_FOUND`, `WITHDRAWAL_NOT_FOUND` |
 | 409 | Conflicting state: email already registered (`EMAIL_ALREADY_REGISTERED`), cash-in reference already applied with other data (`CASH_IN_REFERENCE_CONFLICT`), idempotency key reused with another body or operation (`IDEMPOTENCY_KEY_REUSED`), settling an already settled withdrawal with another outcome |
 | 413 | Webhook body larger than 16 KB (`PAYLOAD_TOO_LARGE`) |
 | 422 | Business rule rejected the operation (`INSUFFICIENT_FUNDS`, `SAME_WALLET`, `WALLET_CANNOT_SEND`, `WALLET_CANNOT_RECEIVE`, `UNKNOWN_ACCOUNT_NUMBER`, `LIMIT_EXCEEDED`, `CURRENCY_MISMATCH`, …) |
@@ -78,7 +78,7 @@ POST /api/v1/auth/register
 | POST | `/transfers` | Send money from one of my wallets to an account number. **Idempotency-Key.** `201`. | T1–T6, T8, I1–I6 |
 | GET | `/transfers/{transferId}` | A transfer I sent or received; anyone else gets `404 TRANSFER_NOT_FOUND`. | S4 |
 | POST | `/wallets/{walletId}/withdrawals` | Request a withdrawal. **Idempotency-Key.** `202` with status `PENDING`. | CO1–CO5, I1–I6 |
-| GET | `/withdrawals/{withdrawalId}` | One of my withdrawals. | |
+| GET | `/withdrawals/{withdrawalId}` | One of my withdrawals; anyone else gets `404 WITHDRAWAL_NOT_FOUND`. | S4 |
 
 ```http
 GET /api/v1/wallets
@@ -113,6 +113,20 @@ Idempotency-Key: 7f9c2ba4-e88f-11ee-8a1b-0242ac120002
 { "id": "…", "sourceAccountNumber": "7310582940", "destinationAccountNumber": "4829103755",
   "currency": "ARS", "amount": "2500.00", "description": "Dinner", "createdAt": "2026-11-20T15:04:05Z" }
 ```
+
+```http
+POST /api/v1/wallets/{walletId}/withdrawals
+Idempotency-Key: 4b1d6f0e-2c3a-4f5e-9a7b-1c2d3e4f5a6b
+{ "amount": "1500.00", "destination": "CBU 0170099220000067797370" }
+
+202 Accepted
+{ "id": "…", "walletId": "…", "currency": "ARS", "amount": "1500.00",
+  "destination": "CBU 0170099220000067797370", "status": "PENDING",
+  "createdAt": "2026-11-20T16:00:00Z", "settledAt": null }
+```
+
+The destination is shown only to the owner of the wallet (CO1). `settledAt` is set once the provider
+settles the withdrawal.
 
 ### Administrator
 

@@ -1,4 +1,4 @@
-package com.amillioncodelines.mypocket.walletcore.transfer.application;
+package com.amillioncodelines.mypocket.walletcore.wallet.application;
 
 import com.amillioncodelines.mypocket.walletcore.shared.api.ApiException;
 import org.springframework.http.HttpStatus;

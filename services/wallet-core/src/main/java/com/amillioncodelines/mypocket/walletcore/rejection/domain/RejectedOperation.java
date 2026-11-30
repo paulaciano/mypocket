@@ -112,6 +112,13 @@ public class RejectedOperation {
                 now);
     }
 
+    /** CO1: the destination of a withdrawal is not recorded. */
+    public static RejectedOperation withdrawal(
+            String reason, UUID userId, UUID walletId, BigDecimal amount, Currency currency, Instant now) {
+        return new RejectedOperation(
+                OperationType.WITHDRAWAL, reason, userId, null, walletId, null, amount, currency, now);
+    }
+
     public UUID id() {
         return id;
     }

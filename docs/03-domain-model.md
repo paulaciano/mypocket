@@ -33,7 +33,7 @@ erDiagram
 |---|---|
 | **User** | id, email (unique, case-insensitive), password hash, role (`CUSTOMER`, `ADMIN`), created at |
 | **Wallet** | id, account number (customer wallets), owner (user, or none for system wallets), kind (`CUSTOMER`, `SYSTEM`), system purpose, currency, status, status reason, balance, created at |
-| **Transaction** | id, type (`CASH_IN`, `TRANSFER`, `WITHDRAWAL`, `WITHDRAWAL_SETTLEMENT`, `WITHDRAWAL_REVERSAL`), currency, amount, external reference, description (transfers), created at |
+| **Transaction** | id, type (`CASH_IN`, `TRANSFER`, `WITHDRAWAL`, `WITHDRAWAL_SETTLEMENT`, `WITHDRAWAL_REVERSAL`), currency, amount, external reference (the provider reference of a cash-in, the withdrawal id of a withdrawal and its settlement or reversal), description (transfers), created at |
 | **LedgerEntry** | id, transaction, wallet, direction (`DEBIT`, `CREDIT`), amount, created at |
 | **Withdrawal** | id, wallet, amount, destination (external account), status (`PENDING`, `COMPLETED`, `FAILED`), payout state (to request, requested, cancellation requested), payout attempts and next attempt time, provider reference, created at, settled at |
 | **IdempotencyRecord** | user, key, request fingerprint, response status, response body, created at |
@@ -139,7 +139,7 @@ The balance of a wallet is `sum(CREDIT) − sum(DEBIT)` of its entries.
 - **T8** A transfer has an optional description of up to 140 characters, without control, formatting (such as text direction overrides) or line separator characters. Both sides see it; it is never logged or recorded with rejected operations.
 
 ### Cash-out (CO)
-- **CO1** The customer chooses one of their wallets, an amount and a destination (an external account identifier: 1 to 100 letters, digits, spaces or `.`, `_`, `:`, `-`). The destination is financial data of the customer: only the owner sees it, and it is never logged nor recorded with rejected operations.
+- **CO1** The customer chooses one of their wallets, an amount and a destination (an external account identifier: 1 to 100 letters, digits, spaces or `.`, `_`, `:`, `-`, with at least one letter or digit). The destination is financial data of the customer: only the owner sees it, and it is never logged nor recorded with rejected operations.
 - **CO2** The wallet must be able to send (W3) and its balance must cover the amount.
 - **CO3** The amount cannot exceed the per-operation limit of the currency.
 - **CO4** The total of the wallet's `PENDING` and `COMPLETED` withdrawals in the current calendar day, plus the new amount, cannot exceed the daily limit of the currency. The day is measured in the platform time zone (`America/Argentina/Buenos_Aires` by default).

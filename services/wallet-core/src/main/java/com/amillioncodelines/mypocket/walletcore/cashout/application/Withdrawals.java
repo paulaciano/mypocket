@@ -1,0 +1,122 @@
+package com.amillioncodelines.mypocket.walletcore.cashout.application;
+
+import com.amillioncodelines.mypocket.walletcore.cashout.domain.Withdrawal;
+import com.amillioncodelines.mypocket.walletcore.cashout.infrastructure.WithdrawalRepository;
+import com.amillioncodelines.mypocket.walletcore.idempotency.application.Idempotency;
+import com.amillioncodelines.mypocket.walletcore.idempotency.application.IdempotencyKeyReusedException;
+import com.amillioncodelines.mypocket.walletcore.idempotency.application.IdempotentOperation;
+import com.amillioncodelines.mypocket.walletcore.ledger.application.Ledger;
+import com.amillioncodelines.mypocket.walletcore.ledger.domain.TransactionType;
+import com.amillioncodelines.mypocket.walletcore.rejection.application.RejectedOperations;
+import com.amillioncodelines.mypocket.walletcore.rejection.domain.RejectedOperation;
+import com.amillioncodelines.mypocket.walletcore.shared.api.ApiException;
+import com.amillioncodelines.mypocket.walletcore.shared.domain.Money;
+import com.amillioncodelines.mypocket.walletcore.wallet.application.LimitExceededException;
+import com.amillioncodelines.mypocket.walletcore.wallet.application.OperationLimits;
+import com.amillioncodelines.mypocket.walletcore.wallet.application.SystemWallets;
+import com.amillioncodelines.mypocket.walletcore.wallet.application.WalletCannotSendException;
+import com.amillioncodelines.mypocket.walletcore.wallet.application.WalletNotFoundException;
+import com.amillioncodelines.mypocket.walletcore.wallet.domain.SystemPurpose;
+import com.amillioncodelines.mypocket.walletcore.wallet.infrastructure.WalletRepository;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+/** Takes a customer's withdrawal request (CO1–CO3, CO5), once per idempotency key (I1–I7). */
+@Service
+public class Withdrawals {
+
+    private static final Logger log = LoggerFactory.getLogger(Withdrawals.class);
+
+    /** What identifies a withdrawal request (I4): parsed values, the amount with scale 2. */
+    public record Command(UUID walletId, BigDecimal amount, String destination) {}
+
+    private final Idempotency idempotency;
+    private final Ledger ledger;
+    private final WalletRepository wallets;
+    private final SystemWallets systemWallets;
+    private final WithdrawalRepository withdrawals;
+    private final OperationLimits limits;
+    private final RejectedOperations rejectedOperations;
+    private final Clock clock;
+
+    Withdrawals(
+            Idempotency idempotency,
+            Ledger ledger,
+            WalletRepository wallets,
+            SystemWallets systemWallets,
+            WithdrawalRepository withdrawals,
+            OperationLimits limits,
+            RejectedOperations rejectedOperations,
+            Clock clock) {
+        this.idempotency = idempotency;
+        this.ledger = ledger;
+        this.wallets = wallets;
+        this.systemWallets = systemWallets;
+        this.withdrawals = withdrawals;
+        this.limits = limits;
+        this.rejectedOperations = rejectedOperations;
+        this.clock = clock;
+    }
+
+    public Idempotency.Response request(UUID userId, String idempotencyKey, Command command) {
+        try {
+            return idempotency.execute(
+                    userId,
+                    idempotencyKey,
+                    IdempotentOperation.WITHDRAWAL,
+                    command,
+                    HttpStatus.ACCEPTED,
+                    () -> withdraw(userId, command));
+        } catch (IdempotencyKeyReusedException notABusinessRejection) {
+            throw notABusinessRejection;
+        } catch (ApiException rejection) {
+            // CO1: the destination is never logged nor recorded.
+            log.warn(
+                    "Withdrawal rejected: reason={}, userId={}, walletId={}",
+                    rejection.code(),
+                    userId,
+                    command.walletId());
+            rejectedOperations.record(now -> RejectedOperation.withdrawal(
+                    rejection.code(),
+                    userId,
+                    command.walletId(),
+                    command.amount(),
+                    wallets.findByIdAndOwnerId(command.walletId(), userId)
+                            .map(wallet -> wallet.currency())
+                            .orElse(null),
+                    now));
+            throw rejection;
+        }
+    }
+
+    /** Runs inside the idempotency transaction, so a rejection leaves nothing behind (I6). */
+    private WithdrawalView withdraw(UUID userId, Command command) {
+        var walletId = wallets.findByIdAndOwnerId(command.walletId(), userId)
+                .orElseThrow(WalletNotFoundException::new)
+                .id();
+        var wallet = ledger.lockCustomerWallets(walletId).get(walletId);
+        if (!wallet.status().canSend()) {
+            throw new WalletCannotSendException();
+        }
+        var money = new Money(command.amount(), wallet.currency());
+        if (money.amount().compareTo(limits.perOperation(wallet.currency())) > 0) {
+            throw new LimitExceededException();
+        }
+        var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        var withdrawal = withdrawals.save(Withdrawal.request(walletId, money, command.destination(), now));
+        // The withdrawal id is the reference of its ledger transactions, so each one is posted once (L1).
+        ledger.move(
+                TransactionType.WITHDRAWAL,
+                money,
+                withdrawal.id().toString(),
+                walletId,
+                systemWallets.id(SystemPurpose.WITHDRAWALS_IN_TRANSIT, wallet.currency()));
+        return WithdrawalView.of(withdrawal);
+    }
+}

@@ -1,5 +1,6 @@
 package com.amillioncodelines.mypocket.walletcore.transfer.api;
 
+import com.amillioncodelines.mypocket.walletcore.idempotency.api.IdempotentResponses;
 import com.amillioncodelines.mypocket.walletcore.idempotency.application.Idempotency;
 import com.amillioncodelines.mypocket.walletcore.shared.api.CurrentUser;
 import com.amillioncodelines.mypocket.walletcore.shared.domain.Money;
@@ -11,7 +12,6 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.math.BigDecimal;
 import java.util.UUID;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -27,9 +27,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/transfers")
 class TransferController {
 
-    static final String IDEMPOTENCY_KEY = "Idempotency-Key";
-    static final String REPLAYED = "Idempotent-Replayed";
-
     private final Transfers transfers;
     private final TransferQueries transferQueries;
 
@@ -41,9 +38,9 @@ class TransferController {
     @PostMapping
     ResponseEntity<String> send(
             @AuthenticationPrincipal Jwt jwt,
-            @RequestHeader(name = IDEMPOTENCY_KEY, required = false)
+            @RequestHeader(name = IdempotentResponses.KEY_HEADER, required = false)
                     @NotNull
-                    @Pattern(regexp = Idempotency.KEY_PATTERN, message = "must have 1 to 100 visible ASCII characters")
+                    @Pattern(regexp = Idempotency.KEY_PATTERN, message = IdempotentResponses.KEY_MESSAGE)
                     String idempotencyKey,
             @Valid @RequestBody TransferRequest request) {
         var description =
@@ -53,13 +50,7 @@ class TransferController {
                 request.destinationAccountNumber(),
                 new BigDecimal(request.amount()).setScale(Money.SCALE),
                 description);
-        var response = transfers.send(CurrentUser.id(jwt), idempotencyKey, command);
-        var builder = ResponseEntity.status(response.status()).contentType(MediaType.APPLICATION_JSON);
-        if (response.replayed()) {
-            builder.header(REPLAYED, "true");
-        }
-        // The stored JSON is sent as is, so a replay is byte-for-byte the original response (I3).
-        return builder.body(response.body());
+        return IdempotentResponses.of(transfers.send(CurrentUser.id(jwt), idempotencyKey, command));
     }
 
     @GetMapping("/{transferId}")
