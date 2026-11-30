@@ -50,6 +50,12 @@ mypocket:
     per-operation:
       ARS: 1000000.00
       USD: 5000.00
+    # CO4: maximum total of a wallet's pending and completed withdrawals per calendar day.
+    daily-withdrawal:
+      ARS: 2000000.00
+      USD: 10000.00
+  # CO4: the calendar day of the daily limits.
+  time-zone: America/Argentina/Buenos_Aires
   admin:
     email: ${MYPOCKET_ADMIN_EMAIL:}
     password: ${MYPOCKET_ADMIN_PASSWORD:}

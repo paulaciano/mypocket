@@ -23,6 +23,10 @@ import com.amillioncodelines.mypocket.walletcore.wallet.domain.Wallet;
 import com.amillioncodelines.mypocket.walletcore.wallet.infrastructure.WalletRepository;
 import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -207,6 +211,67 @@ class WithdrawalTest {
     }
 
     @Test
+    @DisplayName("CO4: a wallet's withdrawals in one day cannot exceed the daily limit of the currency")
+    void respectsDailyLimit() throws Exception {
+        var ana = register();
+        fund(ars(ana), "2000000.01");
+
+        withdraw(ana, newKey(), ars(ana).id(), "1000000.00", DESTINATION).andExpect(status().isAccepted());
+        withdraw(ana, newKey(), ars(ana).id(), "1000000.00", DESTINATION).andExpect(status().isAccepted());
+        withdraw(ana, newKey(), ars(ana).id(), "0.01", DESTINATION)
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("DAILY_LIMIT_EXCEEDED"));
+        assertThat(balance(ars(ana))).isEqualByComparingTo("0.01");
+        assertThat(rejected.findByUserId(ana.user().id()))
+                .singleElement()
+                .satisfies(record -> assertThat(record.reason()).isEqualTo("DAILY_LIMIT_EXCEEDED"));
+    }
+
+    @Test
+    @DisplayName(
+            "CO4: pending and completed withdrawals of the current day in the platform time zone count; failed ones do not")
+    void dailyLimitCountsTheRightWithdrawals() throws Exception {
+        var ana = register();
+        fund(usd(ana), "5000.01");
+        var zone = ZoneId.of("America/Argentina/Buenos_Aires");
+        var startOfDay = LocalDate.now(zone).atStartOfDay(zone).toInstant();
+        // Yesterday in Buenos Aires, but already today in UTC.
+        insertWithdrawal(usd(ana), "5000.00", "COMPLETED", startOfDay.minusSeconds(1));
+        insertWithdrawal(usd(ana), "5000.00", "FAILED", startOfDay.plusSeconds(1));
+        insertWithdrawal(usd(ana), "2500.00", "COMPLETED", startOfDay);
+        insertWithdrawal(usd(ana), "2500.00", "PENDING", startOfDay.plusSeconds(1));
+
+        withdraw(ana, newKey(), usd(ana).id(), "5000.00", DESTINATION).andExpect(status().isAccepted());
+        withdraw(ana, newKey(), usd(ana).id(), "0.01", DESTINATION)
+                .andExpect(jsonPath("$.code").value("DAILY_LIMIT_EXCEEDED"));
+    }
+
+    @Test
+    @DisplayName("CO4: concurrent withdrawals cannot together exceed the daily limit")
+    void dailyLimitUnderConcurrency() throws Exception {
+        var ana = register();
+        fund(ars(ana), "5000000.00");
+        var requests = new ArrayList<Callable<Integer>>();
+        for (int i = 0; i < 5; i++) {
+            requests.add(() -> withdraw(ana, newKey(), ars(ana).id(), "1000000.00", DESTINATION)
+                    .andReturn()
+                    .getResponse()
+                    .getStatus());
+        }
+
+        var statuses = new ArrayList<Integer>();
+        try (var pool = Executors.newFixedThreadPool(5)) {
+            for (var result : pool.invokeAll(requests)) {
+                statuses.add(result.get());
+            }
+        }
+
+        assertThat(statuses).filteredOn(s -> s == 202).hasSize(2);
+        assertThat(statuses).filteredOn(s -> s == 422).hasSize(3);
+        assertThat(balance(ars(ana))).isEqualByComparingTo("3000000.00");
+    }
+
+    @Test
     @DisplayName("I1: a missing Idempotency-Key is rejected")
     void requiresIdempotencyKey() throws Exception {
         var ana = register();
@@ -377,6 +442,19 @@ class WithdrawalTest {
 
     private void setStatus(Wallet wallet, String status) {
         jdbc.update("update wallets set status = ? where id = ?", status, wallet.id());
+    }
+
+    private void insertWithdrawal(Wallet wallet, String amount, String status, Instant createdAt) {
+        jdbc.update(
+                """
+                insert into withdrawals (id, wallet_id, currency, amount, destination, status, created_at, settled_at)
+                values (gen_random_uuid(), ?, ?, ?, 'earlier', ?, ?, ?)""",
+                wallet.id(),
+                wallet.currency().name(),
+                new BigDecimal(amount),
+                status,
+                Timestamp.from(createdAt),
+                status.equals("PENDING") ? null : Timestamp.from(createdAt));
     }
 
     private long withdrawalsOf(Wallet wallet) {

@@ -1,7 +1,19 @@
 package com.amillioncodelines.mypocket.walletcore.cashout.infrastructure;
 
 import com.amillioncodelines.mypocket.walletcore.cashout.domain.Withdrawal;
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
-public interface WithdrawalRepository extends JpaRepository<Withdrawal, UUID> {}
+public interface WithdrawalRepository extends JpaRepository<Withdrawal, UUID> {
+
+    /** CO4: what the wallet has withdrawn since {@code from}; failed withdrawals returned the money. */
+    @Query("""
+            select coalesce(sum(w.amount), 0) from Withdrawal w
+            where w.walletId = :walletId
+              and w.createdAt >= :from
+              and w.status <> com.amillioncodelines.mypocket.walletcore.cashout.domain.WithdrawalStatus.FAILED""")
+    BigDecimal withdrawnSince(UUID walletId, Instant from);
+}
