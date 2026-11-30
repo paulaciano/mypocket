@@ -10,8 +10,11 @@ import com.amillioncodelines.mypocket.walletcore.rejection.application.RejectedO
 import com.amillioncodelines.mypocket.walletcore.rejection.domain.RejectedOperation;
 import com.amillioncodelines.mypocket.walletcore.shared.api.ApiException;
 import com.amillioncodelines.mypocket.walletcore.shared.domain.Money;
+import com.amillioncodelines.mypocket.walletcore.wallet.application.LimitExceededException;
+import com.amillioncodelines.mypocket.walletcore.wallet.application.OperationLimits;
 import com.amillioncodelines.mypocket.walletcore.wallet.application.UnknownAccountNumberException;
 import com.amillioncodelines.mypocket.walletcore.wallet.application.WalletCannotReceiveException;
+import com.amillioncodelines.mypocket.walletcore.wallet.application.WalletCannotSendException;
 import com.amillioncodelines.mypocket.walletcore.wallet.application.WalletNotFoundException;
 import com.amillioncodelines.mypocket.walletcore.wallet.infrastructure.WalletRepository;
 import java.math.BigDecimal;
@@ -19,13 +22,11 @@ import java.time.Instant;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /** Sends money between two customers' wallets (T1–T8), once per idempotency key (I1–I7). */
 @Service
-@EnableConfigurationProperties(TransferLimits.class)
 public class Transfers {
 
     private static final Logger log = LoggerFactory.getLogger(Transfers.class);
@@ -37,14 +38,14 @@ public class Transfers {
     private final Idempotency idempotency;
     private final Ledger ledger;
     private final WalletRepository wallets;
-    private final TransferLimits limits;
+    private final OperationLimits limits;
     private final RejectedOperations rejectedOperations;
 
     Transfers(
             Idempotency idempotency,
             Ledger ledger,
             WalletRepository wallets,
-            TransferLimits limits,
+            OperationLimits limits,
             RejectedOperations rejectedOperations) {
         this.idempotency = idempotency;
         this.ledger = ledger;

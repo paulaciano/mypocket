@@ -46,7 +46,7 @@ management:
 
 mypocket:
   limits:
-    # T5: maximum amount of one transfer or withdrawal.
+    # T5, CO3: maximum amount of one transfer or withdrawal.
     per-operation:
       ARS: 1000000.00
       USD: 5000.00
