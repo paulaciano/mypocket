@@ -27,6 +27,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -48,6 +49,7 @@ public class Withdrawals {
     private final RejectedOperations rejectedOperations;
     private final Clock clock;
     private final ZoneId platformZone;
+    private final ApplicationEventPublisher events;
 
     Withdrawals(
             Idempotency idempotency,
@@ -58,7 +60,8 @@ public class Withdrawals {
             OperationLimits limits,
             RejectedOperations rejectedOperations,
             Clock clock,
-            @Value("${mypocket.time-zone}") ZoneId platformZone) {
+            @Value("${mypocket.time-zone}") ZoneId platformZone,
+            ApplicationEventPublisher events) {
         this.idempotency = idempotency;
         this.ledger = ledger;
         this.wallets = wallets;
@@ -68,6 +71,7 @@ public class Withdrawals {
         this.rejectedOperations = rejectedOperations;
         this.clock = clock;
         this.platformZone = platformZone;
+        this.events = events;
     }
 
     public Idempotency.Response request(UUID userId, String idempotencyKey, Command command) {
@@ -131,6 +135,7 @@ public class Withdrawals {
                 withdrawal.id().toString(),
                 walletId,
                 systemWallets.id(SystemPurpose.WITHDRAWALS_IN_TRANSIT, wallet.currency()));
+        events.publishEvent(new WithdrawalRequested(withdrawal.id(), withdrawal.nextAttemptAt()));
         return WithdrawalView.of(withdrawal);
     }
 }

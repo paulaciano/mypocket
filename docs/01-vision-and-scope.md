@@ -54,8 +54,8 @@ sides move or neither does, under any level of concurrency.
 
 ### Cash-out (withdrawal)
 A customer withdraws money to an external account. The system checks the available balance and the
-operational limits, reserves the money immediately and answers that the withdrawal is pending. In the
-background it asks the payment provider to pay it out, retrying if the provider is unavailable. Later
+operational limits, reserves the money immediately and answers that the withdrawal is pending. Right
+after, it asks the payment provider to pay it out, retrying later if the provider is unavailable. Later
 the provider confirms or rejects it through a signed webhook. If it is rejected, or the provider
 confirms it cancelled a payout that was not settled in time, the money returns to the wallet.
 

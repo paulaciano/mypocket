@@ -1,5 +1,5 @@
--- CO10-CO12, ADR-0011: the payout request of each withdrawal, retried in the background until the provider
--- accepts it.
+-- CO10-CO12, ADR-0011: the payout request of each withdrawal. The next step is stored, so it survives a
+-- restart.
 ALTER TABLE withdrawals
     ADD COLUMN payout_state       VARCHAR(32) NOT NULL DEFAULT 'TO_REQUEST',
     ADD COLUMN payout_attempts    INTEGER     NOT NULL DEFAULT 0,
@@ -14,6 +14,3 @@ ALTER TABLE withdrawals
 
 UPDATE withdrawals SET next_attempt_at = created_at WHERE status = 'PENDING';
 
--- The dispatcher looks only for pending withdrawals with a step due.
-CREATE INDEX ix_withdrawals_next_attempt ON withdrawals (next_attempt_at)
-    WHERE status = 'PENDING' AND next_attempt_at IS NOT NULL;

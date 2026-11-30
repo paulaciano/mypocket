@@ -58,7 +58,6 @@ mypocket:
   time-zone: America/Argentina/Buenos_Aires
   # CO10-CO12, ADR-0011: payout requests to the provider.
   payout:
-    poll-interval: 1s
     initial-delay: 1s
     max-delay: 10m
     retry-window: 6h

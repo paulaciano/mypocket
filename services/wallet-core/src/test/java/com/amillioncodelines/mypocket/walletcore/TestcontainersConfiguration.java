@@ -23,4 +23,10 @@ public class TestcontainersConfiguration {
     FakePayoutProvider fakePayoutProvider() {
         return new FakePayoutProvider();
     }
+
+    @Bean
+    @Primary
+    ManualPayoutTimer manualPayoutTimer() {
+        return new ManualPayoutTimer();
+    }
 }
