@@ -20,14 +20,17 @@ import com.amillioncodelines.mypocket.walletcore.wallet.domain.SystemPurpose;
 import com.amillioncodelines.mypocket.walletcore.wallet.infrastructure.WalletRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-/** Takes a customer's withdrawal request (CO1–CO3, CO5), once per idempotency key (I1–I7). */
+/** Takes a customer's withdrawal request (CO1–CO5), once per idempotency key (I1–I7). */
 @Service
 public class Withdrawals {
 
@@ -44,6 +47,7 @@ public class Withdrawals {
     private final OperationLimits limits;
     private final RejectedOperations rejectedOperations;
     private final Clock clock;
+    private final ZoneId platformZone;
 
     Withdrawals(
             Idempotency idempotency,
@@ -53,7 +57,8 @@ public class Withdrawals {
             WithdrawalRepository withdrawals,
             OperationLimits limits,
             RejectedOperations rejectedOperations,
-            Clock clock) {
+            Clock clock,
+            @Value("${mypocket.time-zone}") ZoneId platformZone) {
         this.idempotency = idempotency;
         this.ledger = ledger;
         this.wallets = wallets;
@@ -62,6 +67,7 @@ public class Withdrawals {
         this.limits = limits;
         this.rejectedOperations = rejectedOperations;
         this.clock = clock;
+        this.platformZone = platformZone;
     }
 
     public Idempotency.Response request(UUID userId, String idempotencyKey, Command command) {
@@ -109,6 +115,14 @@ public class Withdrawals {
             throw new LimitExceededException();
         }
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        // Read under the wallet lock, so concurrent withdrawals cannot both fit in what is left of the day.
+        var startOfDay = LocalDate.ofInstant(now, platformZone)
+                .atStartOfDay(platformZone)
+                .toInstant();
+        var withdrawnToday = withdrawals.withdrawnSince(walletId, startOfDay);
+        if (withdrawnToday.add(money.amount()).compareTo(limits.dailyWithdrawal(wallet.currency())) > 0) {
+            throw new DailyLimitExceededException();
+        }
         var withdrawal = withdrawals.save(Withdrawal.request(walletId, money, command.destination(), now));
         // The withdrawal id is the reference of its ledger transactions, so each one is posted once (L1).
         ledger.move(
