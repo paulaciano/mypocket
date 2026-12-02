@@ -29,7 +29,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -199,7 +201,8 @@ class PayoutReconciliationTest {
         var id = acceptedWithdrawal(customer);
         mockMvc.perform(signed(
                         "/api/v1/webhooks/withdrawals/" + id + "/settlement",
-                        "{\"outcome\": \"COMPLETED\", \"reference\": \"PAY-1\"}"))
+                        "{\"withdrawalId\": \"%s\", \"outcome\": \"COMPLETED\", \"reference\": \"PAY-1\"}"
+                                .formatted(id)))
                 .andExpect(status().isOk());
 
         timer.run(id);
@@ -223,7 +226,8 @@ class PayoutReconciliationTest {
             });
             tasks.add(() -> mockMvc.perform(signed(
                             "/api/v1/webhooks/withdrawals/" + id + "/settlement",
-                            "{\"outcome\": \"COMPLETED\", \"reference\": \"PAY-RACE\"}"))
+                            "{\"withdrawalId\": \"%s\", \"outcome\": \"COMPLETED\", \"reference\": \"PAY-RACE\"}"
+                                    .formatted(id)))
                     .andReturn()
                     .getResponse()
                     .getStatus());
@@ -242,6 +246,50 @@ class PayoutReconciliationTest {
                             id.toString()))
                     .isEqualTo(1);
             assertThat(balance(customer)).isEqualByComparingTo(status == WithdrawalStatus.FAILED ? "100.00" : "70.00");
+        }
+    }
+
+    @Test
+    @DisplayName(
+            "CO12: a step that finds its withdrawal locked, for example by a settlement that rolls back, runs again later")
+    void stepFindingTheWithdrawalLocked() throws Exception {
+        var customer = customer();
+        var id = acceptedWithdrawal(customer);
+        dueNow(id);
+        var locked = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var holder = pool.submit(() -> tx.executeWithoutResult(status -> {
+                jdbc.queryForList("select id from withdrawals where id = ? for update", id);
+                locked.countDown();
+                awaitQuietly(release);
+                status.setRollbackOnly();
+            }));
+            assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+
+            var beforeStep = Instant.now();
+            timer.run(id);
+
+            assertThat(provider.cancellations(id)).isZero();
+            assertThat(timer.scheduled(id))
+                    .singleElement()
+                    .satisfies(at -> assertThat(at).isAfter(beforeStep));
+            release.countDown();
+            holder.get(10, TimeUnit.SECONDS);
+        }
+
+        timer.run(id);
+        assertThat(provider.cancellations(id)).isEqualTo(1);
+        assertThat(withdrawals.findById(id).orElseThrow().status()).isEqualTo(WithdrawalStatus.FAILED);
+        assertThat(balance(customer)).isEqualByComparingTo("100.00");
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            latch.await(30, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 

@@ -18,7 +18,9 @@
   is compared in constant time, before the body is parsed. Requests older or newer than 5 minutes
   and bodies larger than 16 KB are rejected ([ADR-0008](adr/0008-signed-provider-webhooks.md)).
 - **S6** Replays inside the 5-minute window have no effect thanks to the provider reference
-  deduplication (CI2) and the settlement rules (CO8).
+  deduplication (CI2) and the settlement rules (CO8). Every signed body names what it applies to (the
+  account number of a cash-in, the withdrawal id of a settlement), so a signed webhook cannot be
+  replayed against another account or withdrawal.
 
 ## Input and data
 

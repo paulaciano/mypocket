@@ -144,7 +144,7 @@ The balance of a wallet is `sum(CREDIT) − sum(DEBIT)` of its entries.
 - **CO3** The amount cannot exceed the per-operation limit of the currency.
 - **CO4** The total of the wallet's `PENDING` and `COMPLETED` withdrawals in the current calendar day, plus the new amount, cannot exceed the daily limit of the currency. The day is measured in the platform time zone (`America/Argentina/Buenos_Aires` by default).
 - **CO5** Requesting a withdrawal moves the money to `WITHDRAWALS_IN_TRANSIT` immediately and leaves the withdrawal `PENDING`.
-- **CO6** The provider settles a withdrawal through a signed webhook with the outcome `COMPLETED` or `FAILED`.
+- **CO6** The provider settles a withdrawal through a signed webhook that names the withdrawal, with the outcome `COMPLETED` or `FAILED`. A withdrawal is never both completed and reversed.
 - **CO7** `COMPLETED` moves the money from `WITHDRAWALS_IN_TRANSIT` to `EXTERNAL`. `FAILED` returns it to the customer wallet.
 - **CO8** Only `PENDING` withdrawals can be settled, once. Repeating the same outcome with the same provider reference is accepted with no effect; a different outcome or reference for a settled withdrawal is rejected. A settled withdrawal gets no further payout request.
 - **CO9** Settlement is applied whatever the wallet status (W4).
