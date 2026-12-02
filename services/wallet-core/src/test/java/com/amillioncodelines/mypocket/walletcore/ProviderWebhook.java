@@ -1,4 +1,4 @@
-package com.amillioncodelines.mypocket.walletcore.cashin;
+package com.amillioncodelines.mypocket.walletcore;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -11,17 +11,17 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** Plays the payment provider: signs webhooks the way ADR-0008 describes, independently of the production code. */
-final class ProviderWebhook {
+public final class ProviderWebhook {
 
-    static final String SECRET = "test-example-provider-webhook-secret-32-bytes";
+    public static final String SECRET = "test-example-provider-webhook-secret-32-bytes";
 
     private ProviderWebhook() {}
 
-    static MockHttpServletRequestBuilder signed(String path, String body) {
+    public static MockHttpServletRequestBuilder signed(String path, String body) {
         return signed(path, body, Instant.now(), SECRET);
     }
 
-    static MockHttpServletRequestBuilder signed(String path, String body, Instant sentAt, String secret) {
+    public static MockHttpServletRequestBuilder signed(String path, String body, Instant sentAt, String secret) {
         var timestamp = String.valueOf(sentAt.getEpochSecond());
         return post(path)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -30,7 +30,7 @@ final class ProviderWebhook {
                 .content(body);
     }
 
-    static String hmac(String secret, String message) {
+    public static String hmac(String secret, String message) {
         try {
             var mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));

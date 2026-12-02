@@ -146,7 +146,7 @@ The balance of a wallet is `sum(CREDIT) − sum(DEBIT)` of its entries.
 - **CO5** Requesting a withdrawal moves the money to `WITHDRAWALS_IN_TRANSIT` immediately and leaves the withdrawal `PENDING`.
 - **CO6** The provider settles a withdrawal through a signed webhook with the outcome `COMPLETED` or `FAILED`.
 - **CO7** `COMPLETED` moves the money from `WITHDRAWALS_IN_TRANSIT` to `EXTERNAL`. `FAILED` returns it to the customer wallet.
-- **CO8** Only `PENDING` withdrawals can be settled. Repeating the same outcome is accepted with no effect; a different outcome for a settled withdrawal is rejected.
+- **CO8** Only `PENDING` withdrawals can be settled, once. Repeating the same outcome with the same provider reference is accepted with no effect; a different outcome or reference for a settled withdrawal is rejected. A settled withdrawal gets no further payout request.
 - **CO9** Settlement is applied whatever the wallet status (W4).
 - **CO10** The payout of a withdrawal is requested from the provider right after the withdrawal is stored, never inside the customer's request, and always with the withdrawal id, so the provider pays it at most once ([ADR-0011](adr/0011-payout-requests-with-retries-and-confirmed-cancellation.md)).
 - **CO11** A failed payout request is retried with exponential backoff and jitter (about 1 s, doubling, at most 10 minutes apart) for up to 6 hours after the withdrawal was requested. Pending retries survive a restart.

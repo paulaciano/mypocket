@@ -1,6 +1,6 @@
 package com.amillioncodelines.mypocket.walletcore.cashin;
 
-import static com.amillioncodelines.mypocket.walletcore.cashin.ProviderWebhook.signed;
+import static com.amillioncodelines.mypocket.walletcore.ProviderWebhook.signed;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.amillioncodelines.mypocket.walletcore.IntegrationTest;
