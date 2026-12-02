@@ -44,8 +44,9 @@ docker compose up -d postgres
 
 ## Simulate the payment provider
 
-Cash-ins arrive as webhooks signed by the payment provider. `scripts/provider.sh` plays that role
-(it needs `curl` and `openssl`) and uses the development example secret by default:
+Cash-ins and withdrawal settlements arrive as webhooks signed by the payment provider.
+`scripts/provider.sh` plays that role (it needs `curl` and `openssl`) and uses the development example
+secret by default:
 
 ```bash
 scripts/provider.sh cash-in 7310582940 ARS 1500.50          # account number, currency, amount
@@ -53,6 +54,19 @@ scripts/provider.sh cash-in 7310582940 ARS 1500.50 PRV-001  # with an explicit p
 ```
 
 Sending the same reference again returns the original result without crediting the wallet twice.
+
+A withdrawal stays `PENDING` until the provider settles it. Its payout is accepted at once by the
+simulated provider; settle it with the withdrawal id returned by the API:
+
+```bash
+scripts/provider.sh settle 01a2381f-a4f1-7f70-829a-a982c34054fa COMPLETED  # paid out
+scripts/provider.sh settle 01a2381f-a4f1-7f70-829a-a982c34054fa FAILED     # money back to the wallet
+```
+
+Repeating a settlement needs the same reference (the third argument); another outcome or reference
+is rejected. A withdrawal nobody settles is cancelled 24 hours after its payout was accepted, and its
+money returns to the wallet.
+
 `MYPOCKET_URL` and `MYPOCKET_PROVIDER_WEBHOOK_SECRET` override the target and the secret.
 
 ## License
