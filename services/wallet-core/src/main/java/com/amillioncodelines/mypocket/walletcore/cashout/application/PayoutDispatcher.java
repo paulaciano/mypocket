@@ -1,6 +1,8 @@
 package com.amillioncodelines.mypocket.walletcore.cashout.application;
 
+import com.amillioncodelines.mypocket.walletcore.cashout.application.PayoutProvider.Cancellation;
 import com.amillioncodelines.mypocket.walletcore.cashout.domain.RetryBackoff;
+import com.amillioncodelines.mypocket.walletcore.cashout.domain.SettlementOutcome;
 import com.amillioncodelines.mypocket.walletcore.cashout.domain.Withdrawal;
 import com.amillioncodelines.mypocket.walletcore.cashout.infrastructure.WithdrawalRepository;
 import java.time.Clock;
@@ -20,8 +22,9 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Requests the payout of withdrawals from the provider (CO10–CO12, ADR-0011): right after the withdrawal commits,
- * and again at each stored retry time. Nothing polls; every step is a one-off timer.
+ * Runs the payout steps of withdrawals (CO10–CO13, ADR-0011): requesting the payout right after the withdrawal
+ * commits and at each stored retry time, and asking for its cancellation when it is overdue. Nothing polls; every
+ * step is a one-off timer for the time stored with the withdrawal.
  */
 @Service
 @EnableConfigurationProperties(PayoutProperties.class)
@@ -31,6 +34,7 @@ public class PayoutDispatcher {
 
     private final WithdrawalRepository withdrawals;
     private final PayoutProvider provider;
+    private final Settlements settlements;
     private final PayoutTimer timer;
     private final TransactionTemplate transactions;
     private final PayoutProperties properties;
@@ -40,12 +44,14 @@ public class PayoutDispatcher {
     PayoutDispatcher(
             WithdrawalRepository withdrawals,
             PayoutProvider provider,
+            Settlements settlements,
             PayoutTimer timer,
             PlatformTransactionManager transactionManager,
             PayoutProperties properties,
             Clock clock) {
         this.withdrawals = withdrawals;
         this.provider = provider;
+        this.settlements = settlements;
         this.timer = timer;
         this.transactions = new TransactionTemplate(transactionManager);
         this.properties = properties;
@@ -62,25 +68,25 @@ public class PayoutDispatcher {
         schedule(event.withdrawalId(), event.payoutDueAt());
     }
 
-    /** Timers live in memory: after a restart, the pending requests stored with the withdrawals are set again. */
+    /** Timers live in memory: after a restart, the pending steps stored with the withdrawals are set again. */
     @EventListener(ApplicationReadyEvent.class)
     public void resumePending() {
-        var pending = withdrawals.pendingPayoutRequests();
+        var pending = withdrawals.pendingSteps();
         pending.forEach(step -> schedule(step.withdrawalId(), step.dueAt()));
         if (!pending.isEmpty()) {
-            log.info("Payout requests resumed: {}", pending.size());
+            log.info("Payout steps resumed: {}", pending.size());
         }
     }
 
     /**
-     * Sends the payout request of the withdrawal if it is still due. Does nothing if another instance is handling
-     * it, or if it was already accepted or rescheduled.
+     * Runs the next payout step of the withdrawal if it is due. Does nothing if another instance is running it, or if
+     * the withdrawal was settled or its step rescheduled meanwhile.
      */
-    public void attempt(UUID withdrawalId) {
-        Optional<Instant> nextAttempt;
+    public void advance(UUID withdrawalId) {
+        Optional<Instant> nextStep;
         try {
-            nextAttempt = transactions.execute(status ->
-                    withdrawals.lockDuePayoutRequest(withdrawalId, now()).flatMap(this::request));
+            nextStep = transactions.execute(
+                    status -> withdrawals.lockDueStep(withdrawalId, now()).flatMap(this::step));
         } catch (RuntimeException e) {
             // For example the database is unreachable: nothing was stored, so the timer is the only trace left.
             var retryAt = now().plus(properties.maxDelay());
@@ -88,22 +94,40 @@ public class PayoutDispatcher {
             schedule(withdrawalId, retryAt);
             return;
         }
-        if (nextAttempt != null) {
-            nextAttempt.ifPresent(at -> schedule(withdrawalId, at));
+        if (nextStep != null) {
+            nextStep.ifPresent(at -> schedule(withdrawalId, at));
         }
     }
 
     private void schedule(UUID withdrawalId, Instant at) {
-        timer.schedule(withdrawalId, at, () -> attempt(withdrawalId));
+        timer.schedule(withdrawalId, at, () -> advance(withdrawalId));
     }
 
-    /** Returns the time of the retry, if there is one. */
-    private Optional<Instant> request(Withdrawal withdrawal) {
-        // The row stays locked during the call, so a settlement or another instance waits for its outcome.
-        if (accepted(withdrawal)) {
-            withdrawal.payoutAccepted(now());
+    /**
+     * Runs on the locked withdrawal; returns when its next step is due, if it has one. The row stays locked during
+     * the provider call, so a settlement webhook or another instance waits for its outcome.
+     */
+    private Optional<Instant> step(Withdrawal withdrawal) {
+        return switch (withdrawal.payoutState()) {
+            case TO_REQUEST -> requestPayout(withdrawal);
+            case REQUESTED -> {
+                withdrawal.settlementOverdue();
+                log.warn(
+                        "Payout not settled in time, asking the provider to cancel it: withdrawalId={}",
+                        withdrawal.id());
+                yield cancelPayout(withdrawal);
+            }
+            case CANCELLATION_REQUESTED -> cancelPayout(withdrawal);
+        };
+    }
+
+    private Optional<Instant> requestPayout(Withdrawal withdrawal) {
+        if (payoutAccepted(withdrawal)) {
+            var now = now();
+            var deadline = now.plus(properties.settlementDeadline());
+            withdrawal.payoutAccepted(now, deadline);
             log.info("Payout accepted: withdrawalId={}, attempts={}", withdrawal.id(), withdrawal.payoutAttempts());
-            return Optional.empty();
+            return Optional.of(deadline);
         }
         var now = now();
         var nextAttempt =
@@ -111,10 +135,10 @@ public class PayoutDispatcher {
         if (nextAttempt.isAfter(withdrawal.createdAt().plus(properties.retryWindow()))) {
             withdrawal.payoutUndelivered(now);
             log.error(
-                    "Payout request not delivered within its retry window, cancellation needed: withdrawalId={}, attempts={}",
+                    "Payout request not delivered within its retry window, asking the provider to cancel it: withdrawalId={}, attempts={}",
                     withdrawal.id(),
                     withdrawal.payoutAttempts());
-            return Optional.empty();
+            return Optional.of(now);
         }
         withdrawal.payoutFailed(nextAttempt);
         log.warn(
@@ -125,7 +149,7 @@ public class PayoutDispatcher {
         return Optional.of(nextAttempt);
     }
 
-    private boolean accepted(Withdrawal withdrawal) {
+    private boolean payoutAccepted(Withdrawal withdrawal) {
         try {
             provider.requestPayout(
                     new PayoutProvider.PayoutRequest(withdrawal.id(), withdrawal.money(), withdrawal.destination()));
@@ -137,6 +161,49 @@ public class PayoutDispatcher {
                     withdrawal.id(),
                     e.getClass().getName());
             return false;
+        }
+    }
+
+    /** CO13: money returns to the wallet only on a confirmed cancellation. */
+    private Optional<Instant> cancelPayout(Withdrawal withdrawal) {
+        var cancellation = askCancellation(withdrawal);
+        var answer = cancellation.map(Cancellation::answer).orElse(Cancellation.Answer.IN_PROGRESS);
+        switch (answer) {
+            case CANCELLED -> {
+                settlements.apply(
+                        withdrawal, SettlementOutcome.FAILED, cancellation.get().reference());
+                return Optional.empty();
+            }
+            case PAID -> {
+                settlements.apply(
+                        withdrawal,
+                        SettlementOutcome.COMPLETED,
+                        cancellation.get().reference());
+                return Optional.empty();
+            }
+            case IN_PROGRESS -> {
+                var nextAsk = now().plus(properties.cancellationRecheck());
+                withdrawal.cancellationPending(nextAsk);
+                log.info(
+                        "Payout cancellation not confirmed, asking again at {}: withdrawalId={}",
+                        nextAsk,
+                        withdrawal.id());
+                return Optional.of(nextAsk);
+            }
+        }
+        throw new IllegalStateException("Unknown cancellation answer " + answer);
+    }
+
+    /** Empty when the provider could not be reached; that is treated as "not confirmed yet". */
+    private Optional<Cancellation> askCancellation(Withdrawal withdrawal) {
+        try {
+            return Optional.of(provider.cancelPayout(withdrawal.id()));
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Payout cancellation error: withdrawalId={}, error={}",
+                    withdrawal.id(),
+                    e.getClass().getName());
+            return Optional.empty();
         }
     }
 

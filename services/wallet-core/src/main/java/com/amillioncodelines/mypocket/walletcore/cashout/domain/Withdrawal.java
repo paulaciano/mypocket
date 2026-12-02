@@ -85,13 +85,25 @@ public class Withdrawal {
         return new Withdrawal(walletId, money, destination, now);
     }
 
-    /** CO10: the provider accepted the payout and has to settle it. */
-    public void payoutAccepted(Instant now) {
+    /** CO10, CO12: the provider accepted the payout and has to settle it by {@code deadline}. */
+    public void payoutAccepted(Instant now, Instant deadline) {
         requirePayoutState(PayoutState.TO_REQUEST);
         payoutAttempts++;
         payoutState = PayoutState.REQUESTED;
         payoutAcceptedAt = now;
-        nextAttemptAt = null;
+        nextAttemptAt = deadline;
+    }
+
+    /** CO12: the provider did not settle the payout in time; it has to be cancelled now. */
+    public void settlementOverdue() {
+        requirePayoutState(PayoutState.REQUESTED);
+        payoutState = PayoutState.CANCELLATION_REQUESTED;
+    }
+
+    /** CO13: the cancellation is not confirmed yet; the provider is asked again at {@code nextAsk}. */
+    public void cancellationPending(Instant nextAsk) {
+        requirePayoutState(PayoutState.CANCELLATION_REQUESTED);
+        nextAttemptAt = nextAsk;
     }
 
     /** CO11: the request failed and is tried again at {@code nextAttempt}. */

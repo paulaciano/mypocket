@@ -214,7 +214,7 @@ class WithdrawalSettlementTest {
         // Even a timer set before the settlement, firing now, finds nothing to send.
         jdbc.update("update withdrawals set next_attempt_at = now() - interval '1 second' where id = ?", id);
         timer.run(id);
-        dispatcher.attempt(id);
+        dispatcher.advance(id);
 
         assertThat(provider.calls(id)).isEqualTo(1);
     }

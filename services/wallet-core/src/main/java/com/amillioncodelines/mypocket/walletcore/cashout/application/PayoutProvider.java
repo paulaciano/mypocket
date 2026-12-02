@@ -13,5 +13,24 @@ public interface PayoutProvider {
      */
     void requestPayout(PayoutRequest request);
 
+    /**
+     * CO12, CO13: asks the provider to cancel the payout of a withdrawal. Idempotent by withdrawal id. Throws if the
+     * provider could not be reached, so it is asked again later.
+     */
+    Cancellation cancelPayout(UUID withdrawalId);
+
     record PayoutRequest(UUID withdrawalId, Money money, String destination) {}
+
+    /** What the provider answered, with its reference when the payout is settled either way. */
+    record Cancellation(Answer answer, String reference) {
+
+        public enum Answer {
+            /** The provider guarantees the payout will never be made. */
+            CANCELLED,
+            /** Too late: the payout was made. */
+            PAID,
+            /** Not known yet; ask again later. */
+            IN_PROGRESS
+        }
+    }
 }

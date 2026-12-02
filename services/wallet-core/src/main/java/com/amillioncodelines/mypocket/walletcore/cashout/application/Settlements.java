@@ -58,6 +58,13 @@ public class Settlements {
                     reference);
             throw new WithdrawalAlreadySettledException();
         }
+        apply(withdrawal, outcome, reference);
+        return Result.of(withdrawal);
+    }
+
+    /** Moves the money of a locked {@code PENDING} withdrawal for its outcome and records it (CO7). */
+    public void apply(Withdrawal withdrawal, SettlementOutcome outcome, String reference) {
+        var withdrawalId = withdrawal.id();
         var money = withdrawal.money();
         var inTransit = systemWallets.id(SystemPurpose.WITHDRAWALS_IN_TRANSIT, money.currency());
         // CO7, CO9: whatever the wallet status; a pending withdrawal's wallet is never closed (W8).
@@ -78,6 +85,5 @@ public class Settlements {
         }
         withdrawal.settle(outcome.status(), reference, clock.instant().truncatedTo(ChronoUnit.MICROS));
         log.info("Withdrawal settled: withdrawalId={}, outcome={}, reference={}", withdrawalId, outcome, reference);
-        return Result.of(withdrawal);
     }
 }
