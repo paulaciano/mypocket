@@ -32,10 +32,10 @@ development profile only, it is served at `/v3/api-docs`, with Swagger UI at `/s
 | 400 | Invalid field, path or query parameter (`VALIDATION_ERROR`, with an `errors` list of `field` and `message`) or malformed body / unknown fields (`MALFORMED_REQUEST`), settlement whose body names another withdrawal than its path (`WITHDRAWAL_ID_MISMATCH`) |
 | 401 | Missing or invalid token (`UNAUTHORIZED`), wrong login credentials (`INVALID_CREDENTIALS`), missing, invalid or expired webhook signature (`INVALID_SIGNATURE`) |
 | 403 | Authenticated but not allowed for the role: a customer calling an admin endpoint or an administrator calling a customer endpoint (`FORBIDDEN`) |
-| 404 | Resource does not exist or belongs to someone else (W10), for example `WALLET_NOT_FOUND`, `TRANSFER_NOT_FOUND`, `WITHDRAWAL_NOT_FOUND` |
-| 409 | Conflicting state: email already registered (`EMAIL_ALREADY_REGISTERED`), cash-in reference already applied with other data (`CASH_IN_REFERENCE_CONFLICT`), idempotency key reused with another body or operation (`IDEMPOTENCY_KEY_REUSED`), settling an already settled withdrawal with another outcome or reference (`WITHDRAWAL_ALREADY_SETTLED`) |
+| 404 | Resource does not exist, belongs to someone else or, for a customer, is seen through a closed wallet (W10), for example `WALLET_NOT_FOUND`, `TRANSFER_NOT_FOUND`, `WITHDRAWAL_NOT_FOUND` |
+| 409 | Conflicting state: email already registered (`EMAIL_ALREADY_REGISTERED`), cash-in reference already applied with other data (`CASH_IN_REFERENCE_CONFLICT`), idempotency key reused with another body or operation (`IDEMPOTENCY_KEY_REUSED`), settling an already settled withdrawal with another outcome or reference (`WITHDRAWAL_ALREADY_SETTLED`), changing the status of a closed wallet (`WALLET_CLOSED`), a replacement for a wallet that is not closed (`WALLET_NOT_CLOSED`) or whose owner already has an open wallet in that currency (`WALLET_ALREADY_OPEN`) |
 | 413 | Webhook body larger than 16 KB (`PAYLOAD_TOO_LARGE`) |
-| 422 | Business rule rejected the operation (`INSUFFICIENT_FUNDS`, `SAME_WALLET`, `WALLET_CANNOT_SEND`, `WALLET_CANNOT_RECEIVE`, `UNKNOWN_ACCOUNT_NUMBER`, `LIMIT_EXCEEDED`, `DAILY_LIMIT_EXCEEDED`, `CURRENCY_MISMATCH`, …) |
+| 422 | Business rule rejected the operation (`INSUFFICIENT_FUNDS`, `SAME_WALLET`, `WALLET_CANNOT_SEND`, `WALLET_CANNOT_RECEIVE`, `UNKNOWN_ACCOUNT_NUMBER`, `LIMIT_EXCEEDED`, `DAILY_LIMIT_EXCEEDED`, `CURRENCY_MISMATCH`, and closing a wallet that is not active (`WALLET_NOT_ACTIVE`), has a balance (`BALANCE_NOT_ZERO`) or has pending withdrawals (`PENDING_WITHDRAWALS`)) |
 | 503 | A wallet, or a withdrawal whose payout step is talking to the provider, stayed locked longer than the lock timeout (`SERVICE_BUSY`, with `Retry-After: 1`); nothing changed and the request can be retried (L7). A request waiting for another one with the same `Idempotency-Key` gets the same answer if that one takes longer |
 
 ## Endpoints
@@ -71,14 +71,14 @@ POST /api/v1/auth/register
 | Method | Path | Description | Rules |
 |---|---|---|---|
 | GET | `/me` | Current user: id, email and role. | P1 |
-| GET | `/wallets` | My wallets with account number, balance and status, ARS first. | W10 |
-| GET | `/wallets/{walletId}` | One of my wallets; another customer's wallet answers `404 WALLET_NOT_FOUND`. | W10, S4 |
-| GET | `/wallets/{walletId}/entries` | Wallet history, newest first, paginated. | L6 |
-| POST | `/wallets/{walletId}/close` | Close the wallet. `200` with the wallet. | W8, W9 |
+| GET | `/wallets` | My open wallets with account number, balance and status, ARS first. | W10, W14 |
+| GET | `/wallets/{walletId}` | One of my open wallets; a closed one or another customer's answers `404 WALLET_NOT_FOUND`. | W10, S4 |
+| GET | `/wallets/{walletId}/entries` | Wallet history, newest first, paginated. | L6, W10 |
+| POST | `/wallets/{walletId}/close` | Close the wallet. `204`, also when it was already closed, so a retry is safe; afterwards the wallet answers `404`. | W8, W9, W13 |
 | POST | `/transfers` | Send money from one of my wallets to an account number. **Idempotency-Key.** `201`. | T1–T6, T8, I1–I6 |
-| GET | `/transfers/{transferId}` | A transfer I sent or received; anyone else gets `404 TRANSFER_NOT_FOUND`. | S4 |
+| GET | `/transfers/{transferId}` | A transfer I sent or received through an open wallet; anyone else gets `404 TRANSFER_NOT_FOUND`. | S4, W10 |
 | POST | `/wallets/{walletId}/withdrawals` | Request a withdrawal. **Idempotency-Key.** `202` with status `PENDING`. | CO1–CO5, I1–I6 |
-| GET | `/withdrawals/{withdrawalId}` | One of my withdrawals; anyone else gets `404 WITHDRAWAL_NOT_FOUND`. | S4 |
+| GET | `/withdrawals/{withdrawalId}` | One of my withdrawals from an open wallet; anyone else gets `404 WITHDRAWAL_NOT_FOUND`. | S4, W10 |
 
 ```http
 GET /api/v1/wallets
@@ -132,7 +132,35 @@ settles the withdrawal.
 
 | Method | Path | Description | Rules |
 |---|---|---|---|
-| PUT | `/admin/wallets/{walletId}/status` | Set the status to `ACTIVE`, `DEBIT_BLOCKED` or `FROZEN`. Body: `{ "status": "FROZEN", "reason": "…" }`. `200` with the wallet. | W5, W7, W9 |
+| GET | `/admin/wallets?ownerId={userId}` or `?accountNumber={number}` | Customer wallets, closed ones included, with their owner: all of a customer's, or the one with that account number. Exactly one of the two parameters. Open wallets first (ARS first), then closed ones, newest first. | W11 |
+| GET | `/admin/wallets/{walletId}/entries` | History of any customer wallet, closed ones included; same shape as the customer's. | W11, L6 |
+| PUT | `/admin/wallets/{walletId}/status` | Set the status to `ACTIVE`, `DEBIT_BLOCKED` or `FROZEN`. Body: `{ "status": "FROZEN", "reason": "…" }` (reason 1–200 characters). `200` with the wallet. A closed wallet answers `409 WALLET_CLOSED`. | W5, W7, W9, W13 |
+| POST | `/admin/wallets/{walletId}/replacement` | Open a replacement for a closed wallet. Body: `{ "reason": "…" }`. `201` with the new wallet. | W1, W12, W13 |
+
+System wallets are not customer wallets: every administrator endpoint answers `404 WALLET_NOT_FOUND`
+for them.
+
+```http
+PUT /api/v1/admin/wallets/{walletId}/status
+Authorization: Bearer eyJ...
+{ "status": "FROZEN", "reason": "Chargeback under investigation" }
+
+200 OK
+{ "id": "…", "accountNumber": "7310582940", "ownerId": "…", "currency": "ARS", "status": "FROZEN",
+  "balance": "1500.00", "createdAt": "2026-11-20T14:00:00Z" }
+```
+
+```http
+POST /api/v1/admin/wallets/{walletId}/replacement
+Authorization: Bearer eyJ...
+{ "reason": "Customer asked to use ARS again" }
+
+201 Created
+{ "id": "…", "accountNumber": "5038172264", "ownerId": "…", "currency": "ARS", "status": "ACTIVE",
+  "balance": "0.00", "createdAt": "2026-12-02T10:00:00Z" }
+```
+
+The reason is never shown to the customer (W14).
 
 ### Payment provider webhooks
 
