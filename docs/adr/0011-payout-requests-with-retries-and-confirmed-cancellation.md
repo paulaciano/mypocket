@@ -36,7 +36,7 @@ to the customer.
   - cancelled: the provider guarantees it will never pay it, and only then the money returns to the
     wallet (`FAILED`);
   - already paid: the withdrawal is completed (`COMPLETED`);
-  - in progress: the platform asks again 15 minutes later.
+  - in progress, or no answer: the platform asks again 15 minutes later.
 - All times are configurable. The provider API is simulated inside wallet-core: it accepts every
   payout and confirms every cancellation. Settlements are sent by the provider simulator script.
 

@@ -20,6 +20,7 @@ import com.amillioncodelines.mypocket.walletcore.user.application.RegistrationSe
 import com.amillioncodelines.mypocket.walletcore.wallet.application.SystemWallets;
 import com.amillioncodelines.mypocket.walletcore.wallet.domain.SystemPurpose;
 import com.jayway.jsonpath.JsonPath;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.UUID;
@@ -86,16 +87,18 @@ class PayoutDispatchTest {
                 .satisfies(at -> assertThat(at).isBetween(beforeRequest.minusMillis(1), Instant.now()));
 
         timer.run(id);
-        dispatcher.attempt(id);
+        dispatcher.advance(id);
 
         var accepted = withdrawals.findById(id).orElseThrow();
         assertThat(provider.calls(id)).isEqualTo(1);
         assertThat(accepted.payoutState()).isEqualTo(PayoutState.REQUESTED);
         assertThat(accepted.payoutAttempts()).isEqualTo(1);
         assertThat(accepted.payoutAcceptedAt()).isNotNull();
-        assertThat(accepted.nextAttemptAt()).isNull();
         assertThat(accepted.status()).isEqualTo(WithdrawalStatus.PENDING);
-        assertThat(timer.scheduled(id)).isEmpty();
+        // CO12: the next step is the settlement deadline.
+        var deadline = accepted.payoutAcceptedAt().plus(Duration.ofHours(24));
+        assertThat(accepted.nextAttemptAt()).isEqualTo(deadline);
+        assertThat(timer.scheduled(id)).containsExactly(deadline);
     }
 
     @Test
@@ -135,7 +138,7 @@ class PayoutDispatchTest {
                 .isBefore(Instant.now().plusSeconds(1));
         assertThat(timer.scheduled(id)).containsExactly(failed.nextAttemptAt());
 
-        dispatcher.attempt(id);
+        dispatcher.advance(id);
         assertThat(provider.calls(id)).as("not due yet").isEqualTo(1);
 
         makeDue(id);
@@ -150,7 +153,7 @@ class PayoutDispatchTest {
         var accepted = withdrawals.findById(id).orElseThrow();
         assertThat(accepted.payoutState()).isEqualTo(PayoutState.REQUESTED);
         assertThat(accepted.payoutAttempts()).isEqualTo(3);
-        assertThat(timer.scheduled(id)).isEmpty();
+        assertThat(timer.scheduled(id)).containsExactly(accepted.nextAttemptAt());
         assertThat(output).contains("Payout request failed").doesNotContain("CBU-SECRET-");
     }
 
@@ -173,13 +176,13 @@ class PayoutDispatchTest {
         assertThat(undelivered.payoutState()).isEqualTo(PayoutState.CANCELLATION_REQUESTED);
         assertThat(undelivered.payoutAttempts()).isEqualTo(2);
         assertThat(undelivered.status()).as("money stays in transit").isEqualTo(WithdrawalStatus.PENDING);
-        assertThat(timer.scheduled(id)).isEmpty();
-        dispatcher.attempt(id);
         assertThat(provider.calls(id)).isEqualTo(2);
+        // The cancellation is asked at once (CO12); PayoutReconciliationTest covers what follows.
+        assertThat(timer.scheduled(id)).containsExactly(undelivered.nextAttemptAt());
     }
 
     @Test
-    @DisplayName("CO11: pending payout requests are scheduled again when the application starts")
+    @DisplayName("CO11, CO12: pending payout steps are scheduled again when the application starts")
     void resumesAfterRestart() throws Exception {
         var due = withdrawal("10.00");
         var later = withdrawal("10.00");
@@ -191,12 +194,14 @@ class PayoutDispatchTest {
         // A restart loses every timer kept in memory.
         timer.forget(due);
         timer.forget(later);
+        timer.forget(accepted);
 
         dispatcher.resumePending();
 
         assertThat(timer.scheduled(due)).hasSize(1);
         assertThat(timer.scheduled(later)).containsExactly(retryAt);
-        assertThat(timer.scheduled(accepted)).isEmpty();
+        assertThat(timer.scheduled(accepted))
+                .containsExactly(withdrawals.findById(accepted).orElseThrow().nextAttemptAt());
         timer.run(due);
         assertThat(withdrawals.findById(due).orElseThrow().payoutState()).isEqualTo(PayoutState.REQUESTED);
     }
@@ -212,7 +217,7 @@ class PayoutDispatchTest {
         for (var id : ids) {
             for (int i = 0; i < 4; i++) {
                 attempts.add(() -> {
-                    dispatcher.attempt(id);
+                    dispatcher.advance(id);
                     return null;
                 });
             }
