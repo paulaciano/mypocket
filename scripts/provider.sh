@@ -69,7 +69,7 @@ settle() {
     [[ "$outcome" =~ ^(COMPLETED|FAILED)$ ]] || fail "outcome must be COMPLETED or FAILED"
     [[ "$reference" =~ ^[A-Za-z0-9._:-]{1,100}$ ]] || fail "reference must have 1 to 100 letters, digits or . _ : -"
     send "/api/v1/webhooks/withdrawals/$withdrawal/settlement" \
-        "{\"outcome\":\"$outcome\",\"reference\":\"$reference\"}"
+        "{\"withdrawalId\":\"$withdrawal\",\"outcome\":\"$outcome\",\"reference\":\"$reference\"}"
 }
 
 command -v openssl >/dev/null || fail "openssl is required"

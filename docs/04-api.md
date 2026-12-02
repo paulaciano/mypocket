@@ -29,14 +29,14 @@ development profile only, it is served at `/v3/api-docs`, with Swagger UI at `/s
 
 | Status | When |
 |---|---|
-| 400 | Invalid field, path or query parameter (`VALIDATION_ERROR`, with an `errors` list of `field` and `message`) or malformed body / unknown fields (`MALFORMED_REQUEST`) |
+| 400 | Invalid field, path or query parameter (`VALIDATION_ERROR`, with an `errors` list of `field` and `message`) or malformed body / unknown fields (`MALFORMED_REQUEST`), settlement whose body names another withdrawal than its path (`WITHDRAWAL_ID_MISMATCH`) |
 | 401 | Missing or invalid token (`UNAUTHORIZED`), wrong login credentials (`INVALID_CREDENTIALS`), missing, invalid or expired webhook signature (`INVALID_SIGNATURE`) |
 | 403 | Authenticated but not allowed for the role: a customer calling an admin endpoint or an administrator calling a customer endpoint (`FORBIDDEN`) |
 | 404 | Resource does not exist or belongs to someone else (W10), for example `WALLET_NOT_FOUND`, `TRANSFER_NOT_FOUND`, `WITHDRAWAL_NOT_FOUND` |
 | 409 | Conflicting state: email already registered (`EMAIL_ALREADY_REGISTERED`), cash-in reference already applied with other data (`CASH_IN_REFERENCE_CONFLICT`), idempotency key reused with another body or operation (`IDEMPOTENCY_KEY_REUSED`), settling an already settled withdrawal with another outcome or reference (`WITHDRAWAL_ALREADY_SETTLED`) |
 | 413 | Webhook body larger than 16 KB (`PAYLOAD_TOO_LARGE`) |
 | 422 | Business rule rejected the operation (`INSUFFICIENT_FUNDS`, `SAME_WALLET`, `WALLET_CANNOT_SEND`, `WALLET_CANNOT_RECEIVE`, `UNKNOWN_ACCOUNT_NUMBER`, `LIMIT_EXCEEDED`, `DAILY_LIMIT_EXCEEDED`, `CURRENCY_MISMATCH`, …) |
-| 503 | A wallet stayed locked longer than the lock timeout (`SERVICE_BUSY`, with `Retry-After: 1`); nothing changed and the request can be retried (L7). A request waiting for another one with the same `Idempotency-Key` gets the same answer if that one takes longer |
+| 503 | A wallet, or a withdrawal whose payout step is talking to the provider, stayed locked longer than the lock timeout (`SERVICE_BUSY`, with `Retry-After: 1`); nothing changed and the request can be retried (L7). A request waiting for another one with the same `Idempotency-Key` gets the same answer if that one takes longer |
 
 ## Endpoints
 
@@ -141,7 +141,7 @@ Authenticated by HMAC signature, not by JWT ([ADR-0008](adr/0008-signed-provider
 | Method | Path | Description | Rules |
 |---|---|---|---|
 | POST | `/webhooks/cash-ins` | Funds arrived for a wallet, named by its account number. `201` first time, `200` with the original result on repetition. | CI1–CI7, S5, S6 |
-| POST | `/webhooks/withdrawals/{withdrawalId}/settlement` | Outcome of a withdrawal: `COMPLETED` or `FAILED`, with the provider's reference. `200` the first time and on an identical repetition. | CO6–CO9, S5, S6 |
+| POST | `/webhooks/withdrawals/{withdrawalId}/settlement` | Outcome of a withdrawal: its id (the same as in the path), `COMPLETED` or `FAILED`, and the provider's reference. `200` the first time and on an identical repetition. | CO6–CO9, S5, S6 |
 
 ```http
 POST /api/v1/webhooks/cash-ins
@@ -158,7 +158,7 @@ X-Provider-Signature: sha256=5d41402abc4b2a76b9719d911017c592...
 POST /api/v1/webhooks/withdrawals/{withdrawalId}/settlement
 X-Provider-Timestamp: …
 X-Provider-Signature: sha256=…
-{ "outcome": "COMPLETED", "reference": "PRV-PAYOUT-778" }
+{ "withdrawalId": "…", "outcome": "COMPLETED", "reference": "PRV-PAYOUT-778" }
 
 200 OK
 { "withdrawalId": "…", "status": "COMPLETED", "reference": "PRV-PAYOUT-778",

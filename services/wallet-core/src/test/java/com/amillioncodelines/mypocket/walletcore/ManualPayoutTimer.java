@@ -15,6 +15,8 @@ public class ManualPayoutTimer implements PayoutTimer {
 
     @Override
     public synchronized void schedule(UUID withdrawalId, Instant at, Runnable step) {
+        // Like the real timer: a withdrawal has at most one pending step.
+        steps.removeIf(s -> s.withdrawalId().equals(withdrawalId));
         steps.add(new Step(withdrawalId, at, step));
     }
 

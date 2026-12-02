@@ -4,6 +4,7 @@ import com.amillioncodelines.mypocket.walletcore.cashout.application.PayoutProvi
 import com.amillioncodelines.mypocket.walletcore.cashout.domain.RetryBackoff;
 import com.amillioncodelines.mypocket.walletcore.cashout.domain.SettlementOutcome;
 import com.amillioncodelines.mypocket.walletcore.cashout.domain.Withdrawal;
+import com.amillioncodelines.mypocket.walletcore.cashout.domain.WithdrawalStatus;
 import com.amillioncodelines.mypocket.walletcore.cashout.infrastructure.WithdrawalRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -85,17 +86,47 @@ public class PayoutDispatcher {
     public void advance(UUID withdrawalId) {
         Optional<Instant> nextStep;
         try {
-            nextStep = transactions.execute(
-                    status -> withdrawals.lockDueStep(withdrawalId, now()).flatMap(this::step));
+            nextStep = transactions.execute(status -> {
+                var due = withdrawals.lockDueStep(withdrawalId, now());
+                return due.isPresent() ? step(due.get()) : stillPending(withdrawalId);
+            });
         } catch (RuntimeException e) {
-            // For example the database is unreachable: nothing was stored, so the timer is the only trace left.
+            // For example the database is unreachable. The step may or may not have been stored, so it is read
+            // again; if even that fails, the timer is the only trace left.
             var retryAt = now().plus(properties.maxDelay());
-            log.error("Payout step failed, trying again at {}: withdrawalId={}", retryAt, withdrawalId, e);
-            schedule(withdrawalId, retryAt);
-            return;
+            log.error("Payout step failed, trying again: withdrawalId={}", withdrawalId, e);
+            nextStep = storedStep(withdrawalId)
+                    .map(stored -> stored.isAfter(retryAt) ? stored : retryAt)
+                    .or(() -> Optional.of(retryAt));
         }
         if (nextStep != null) {
             nextStep.ifPresent(at -> schedule(withdrawalId, at));
+        }
+    }
+
+    /**
+     * The step was not taken: it is not due yet, another instance or a settlement holds the withdrawal (and may
+     * roll back), or the withdrawal is settled. Unless it is settled, it is set again for its stored time, and
+     * at the earliest shortly after now, so it is never left without a timer.
+     */
+    private Optional<Instant> stillPending(UUID withdrawalId) {
+        var soon = now().plus(properties.initialDelay());
+        return withdrawals
+                .findById(withdrawalId)
+                .filter(withdrawal -> withdrawal.status() == WithdrawalStatus.PENDING)
+                .map(Withdrawal::nextAttemptAt)
+                .map(at -> at.isAfter(soon) ? at : soon);
+    }
+
+    private Optional<Instant> storedStep(UUID withdrawalId) {
+        try {
+            return Optional.ofNullable(transactions.execute(status -> withdrawals
+                    .findById(withdrawalId)
+                    .filter(withdrawal -> withdrawal.status() == WithdrawalStatus.PENDING)
+                    .map(Withdrawal::nextAttemptAt)
+                    .orElse(null)));
+        } catch (RuntimeException e) {
+            return Optional.empty();
         }
     }
 

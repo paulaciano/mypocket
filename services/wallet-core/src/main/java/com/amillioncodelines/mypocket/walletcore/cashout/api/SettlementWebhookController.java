@@ -37,6 +37,10 @@ class SettlementWebhookController {
     Settlements.Result settle(
             @PathVariable UUID withdrawalId, @Valid @RequestBody SettlementRequest request, HttpServletRequest http) {
         VerifiedWebhook.require(http);
+        // S6: a settlement signed for one withdrawal cannot be replayed on another withdrawal's path.
+        if (!withdrawalId.equals(request.withdrawalId())) {
+            throw new WithdrawalIdMismatchException();
+        }
         return settlements.settle(withdrawalId, request.outcome(), request.reference());
     }
 }

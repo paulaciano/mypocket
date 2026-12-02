@@ -28,7 +28,10 @@ to the customer.
   their timers again, so a restart loses nothing.
 - **One step at a time per withdrawal.** Each step locks the withdrawal row
   (`FOR UPDATE SKIP LOCKED`) and checks that the step is still due. Two instances, or a timer and a
-  settlement webhook, never act on the same withdrawal at the same time.
+  settlement webhook, never act on the same withdrawal at the same time. A timer that finds the
+  withdrawal held by someone else, or its step not due yet, sets itself again for the stored time
+  (at the earliest a second later), so no pending withdrawal is left without a timer. Each instance
+  keeps at most one timer per withdrawal: a new one replaces the previous.
 - **Agreed settlement deadline.** Once the provider accepts a payout it has 24 hours to settle it. A
   timer is set for the deadline when the payout is accepted.
 - **Confirmed cancellation before returning money.** When the deadline passes, or the request could
@@ -58,5 +61,7 @@ to the customer.
 - A withdrawal can stay `PENDING` for up to the settlement deadline plus the time the provider takes
   to confirm a cancellation; the customer's money is reserved meanwhile.
 - While an instance is down, the steps it had scheduled wait until some instance starts again.
+- The row stays locked while a step talks to the provider, so a settlement webhook arriving then
+  waits, and answers `503 SERVICE_BUSY` if the provider takes longer than the lock timeout.
 - The provider contract must offer an idempotent payout request keyed by the withdrawal id and an
   idempotent cancellation that either confirms or reports the payout as paid or in progress.

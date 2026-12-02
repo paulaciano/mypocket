@@ -2,6 +2,7 @@ package com.amillioncodelines.mypocket.walletcore.cashout;
 
 import static com.amillioncodelines.mypocket.walletcore.ProviderWebhook.signed;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -32,6 +33,7 @@ import java.util.concurrent.Executors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -226,9 +228,7 @@ class WithdrawalSettlementTest {
         var id = withdraw(customer, "30.00");
         var path = "/api/v1/webhooks/withdrawals/" + id + "/settlement";
 
-        mockMvc.perform(post(path)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"outcome\": \"COMPLETED\", \"reference\": \"PAY-5\"}"))
+        mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body(id, "COMPLETED", "PAY-5")))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("INVALID_SIGNATURE"));
         settle(UUID.randomUUID(), "COMPLETED", "PAY-5")
@@ -236,22 +236,67 @@ class WithdrawalSettlementTest {
                 .andExpect(jsonPath("$.code").value("WITHDRAWAL_NOT_FOUND"));
         settle(id, "PENDING", "PAY-5").andExpect(status().isBadRequest());
         settle(id, "COMPLETED", "with space").andExpect(status().isBadRequest());
-        mockMvc.perform(signed("/api/v1/webhooks/withdrawals/not-a-uuid/settlement", body("COMPLETED", "PAY-5")))
+        mockMvc.perform(signed("/api/v1/webhooks/withdrawals/not-a-uuid/settlement", body(id, "COMPLETED", "PAY-5")))
                 .andExpect(status().isBadRequest());
 
         assertThat(withdrawals.findById(id).orElseThrow().status()).isEqualTo(WithdrawalStatus.PENDING);
         assertThat(balance(customer)).isEqualByComparingTo("70.00");
     }
 
-    private ResultActions settle(UUID withdrawalId, String outcome, String reference) throws Exception {
-        return mockMvc.perform(
-                signed("/api/v1/webhooks/withdrawals/" + withdrawalId + "/settlement", body(outcome, reference)));
+    @Test
+    @DisplayName("S6: a settlement signed for one withdrawal cannot be replayed on another withdrawal")
+    void rejectsReplayOnAnotherWithdrawal() throws Exception {
+        var customer = customer("100.00");
+        var first = withdraw(customer, "30.00");
+        var second = withdraw(customer, "20.00");
+        var signedForFirst = body(first, "FAILED", "PAY-6");
+        settle(first, "FAILED", "PAY-6").andExpect(status().isOk());
+
+        mockMvc.perform(signed("/api/v1/webhooks/withdrawals/" + second + "/settlement", signedForFirst))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("WITHDRAWAL_ID_MISMATCH"));
+        mockMvc.perform(signed("/api/v1/webhooks/withdrawals/" + second + "/settlement", """
+                        {"outcome": "FAILED", "reference": "PAY-6"}
+                        """))
+                .andExpect(status().isBadRequest());
+
+        assertThat(withdrawals.findById(second).orElseThrow().status()).isEqualTo(WithdrawalStatus.PENDING);
+        assertThat(balance(customer)).isEqualByComparingTo("80.00");
     }
 
-    private static String body(String outcome, String reference) {
+    @Test
+    @DisplayName("CO8, CO13: the database refuses to both complete and reverse the same withdrawal")
+    void neverBothOutcomes() throws Exception {
+        var customer = customer("100.00");
+        var id = withdraw(customer, "30.00");
+        var inTransit = inTransit();
+        tx.executeWithoutResult(status -> ledger.move(
+                TransactionType.WITHDRAWAL_SETTLEMENT,
+                Money.of("30.00", Currency.ARS),
+                id.toString(),
+                inTransit,
+                systemWallets.id(SystemPurpose.EXTERNAL, Currency.ARS)));
+
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> ledger.move(
+                        TransactionType.WITHDRAWAL_REVERSAL,
+                        Money.of("30.00", Currency.ARS),
+                        id.toString(),
+                        inTransit,
+                        customer.walletId())))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(balance(customer)).isEqualByComparingTo("70.00");
+    }
+
+    private ResultActions settle(UUID withdrawalId, String outcome, String reference) throws Exception {
+        return mockMvc.perform(signed(
+                "/api/v1/webhooks/withdrawals/" + withdrawalId + "/settlement",
+                body(withdrawalId, outcome, reference)));
+    }
+
+    private static String body(UUID withdrawalId, String outcome, String reference) {
         return """
-                {"outcome": "%s", "reference": "%s"}
-                """.formatted(outcome, reference);
+                {"withdrawalId": "%s", "outcome": "%s", "reference": "%s"}
+                """.formatted(withdrawalId, outcome, reference);
     }
 
     private long settlementsOf(UUID withdrawalId) {
