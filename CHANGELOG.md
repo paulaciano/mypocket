@@ -4,6 +4,44 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-02
+
+### Added
+
+- Withdrawals `POST /api/v1/wallets/{walletId}/withdrawals` with a required `Idempotency-Key`: the
+  money moves at once to `WITHDRAWALS_IN_TRANSIT` and the withdrawal answers `202` as `PENDING`. The
+  wallet must be able to send, its balance must cover the amount, and the per-operation limit applies.
+- A daily withdrawal limit per wallet and currency (ARS 2,000,000, USD 10,000) over the pending and
+  completed withdrawals of the calendar day in the platform time zone
+  (`America/Argentina/Buenos_Aires` by default), answering `422 DAILY_LIMIT_EXCEEDED`.
+- `GET /api/v1/withdrawals/{withdrawalId}`, visible to the owner of the wallet only.
+- Payout requests to the payment provider, simulated inside wallet-core: sent right after the
+  withdrawal is stored and keyed by the withdrawal id; a failed request is retried with exponential
+  backoff and jitter (1 s doubling up to 10 minutes) for up to 6 hours. Every next step is stored and
+  scheduled as a one-off timer, and pending steps are scheduled again when the application starts.
+- Settlement webhook `POST /api/v1/webhooks/withdrawals/{withdrawalId}/settlement`, signed by the
+  provider: `COMPLETED` moves the money to `EXTERNAL`, `FAILED` returns it to the wallet, whatever the
+  wallet status. An identical repetition answers `200` with no effect; another outcome or reference
+  answers `409 WITHDRAWAL_ALREADY_SETTLED`.
+- Confirmed cancellation: a payout not settled 24 hours after the provider accepted it, or never
+  delivered, is cancelled with the provider; the money returns to the wallet only when the provider
+  confirms the cancellation, and the withdrawal is completed if the provider reports it as paid.
+- Rejected withdrawals are recorded with the other rejected operations.
+- `scripts/provider.sh settle <withdrawal-id> <COMPLETED|FAILED> [reference]`.
+
+### Changed
+
+- The per-operation limit (`mypocket.limits.per-operation`) now covers withdrawals as well as
+  transfers.
+
+### Security
+
+- The withdrawal destination is shown only to the owner of the wallet, and is never logged nor
+  recorded with rejected operations.
+- A settlement body names its withdrawal and must match the path, so a signed settlement cannot be
+  replayed on another withdrawal.
+- A withdrawal can never be both completed and reversed, also for direct database writes.
+
 ## [0.3.0] - 2026-11-27
 
 ### Added
