@@ -2,6 +2,7 @@
 # Payment provider simulator: signs and sends webhooks to wallet-core (ADR-0008).
 #
 #   scripts/provider.sh cash-in <account-number> <ARS|USD> <amount> [reference]
+#   scripts/provider.sh settle <withdrawal-id> <COMPLETED|FAILED> [reference]
 #
 # Environment:
 #   MYPOCKET_URL                      wallet-core base URL (default http://localhost:8080)
@@ -20,7 +21,7 @@ else
 fi
 
 usage() {
-    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
 }
 
@@ -61,10 +62,21 @@ cash_in() {
         "{\"reference\":\"$reference\",\"accountNumber\":\"$account\",\"currency\":\"$currency\",\"amount\":\"$amount\"}"
 }
 
+settle() {
+    [[ $# -ge 2 && $# -le 3 ]] || usage
+    local withdrawal="$1" outcome="$2" reference="${3:-PAY-$(date +%s)-$RANDOM}"
+    [[ "$withdrawal" =~ ^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$ ]] || fail "withdrawal id must be a UUID"
+    [[ "$outcome" =~ ^(COMPLETED|FAILED)$ ]] || fail "outcome must be COMPLETED or FAILED"
+    [[ "$reference" =~ ^[A-Za-z0-9._:-]{1,100}$ ]] || fail "reference must have 1 to 100 letters, digits or . _ : -"
+    send "/api/v1/webhooks/withdrawals/$withdrawal/settlement" \
+        "{\"outcome\":\"$outcome\",\"reference\":\"$reference\"}"
+}
+
 command -v openssl >/dev/null || fail "openssl is required"
 command -v curl >/dev/null || fail "curl is required"
 
 case "${1:-}" in
     cash-in) shift; cash_in "$@" ;;
+    settle) shift; settle "$@" ;;
     *) usage ;;
 esac
