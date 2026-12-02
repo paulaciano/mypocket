@@ -18,12 +18,14 @@ public class WalletQueries {
 
     @Transactional(readOnly = true)
     public List<Wallet> walletsOf(UUID ownerId) {
-        return wallets.findByOwnerIdOrderByCurrency(ownerId);
+        return wallets.findOpenByOwnerId(ownerId);
     }
 
-    /** Another customer's wallet is reported as missing, so wallet ids cannot be probed (W10, S4). */
+    /**
+     * Another customer's wallet, or a closed one, is reported as missing, so wallet ids cannot be probed (W10, S4).
+     */
     @Transactional(readOnly = true)
     public Wallet walletOf(UUID ownerId, UUID walletId) {
-        return wallets.findByIdAndOwnerId(walletId, ownerId).orElseThrow(WalletNotFoundException::new);
+        return wallets.findOpenByIdAndOwnerId(walletId, ownerId).orElseThrow(WalletNotFoundException::new);
     }
 }

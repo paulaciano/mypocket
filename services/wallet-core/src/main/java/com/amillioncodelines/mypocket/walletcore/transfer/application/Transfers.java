@@ -89,8 +89,8 @@ public class Transfers {
 
     /** Runs inside the idempotency transaction, so a rejection leaves nothing behind (T6, I6). */
     private TransferView transfer(UUID userId, Command command) {
-        var requestedSource =
-                wallets.findByIdAndOwnerId(command.sourceWalletId(), userId).orElseThrow(WalletNotFoundException::new);
+        var requestedSource = wallets.findOpenByIdAndOwnerId(command.sourceWalletId(), userId)
+                .orElseThrow(WalletNotFoundException::new);
         // Checked before looking at the destination, so a wallet that cannot send learns nothing about it.
         // Checked again below on the locked wallet, whose status is current.
         if (!requestedSource.status().canSend()) {
