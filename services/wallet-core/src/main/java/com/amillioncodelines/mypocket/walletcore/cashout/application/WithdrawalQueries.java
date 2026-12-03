@@ -17,10 +17,7 @@ public class WithdrawalQueries {
         this.wallets = wallets;
     }
 
-    /**
-     * Only the owner of the wallet sees a withdrawal, and only while the wallet is open; anyone else is told it
-     * does not exist (S4, CO1, W10).
-     */
+    /** S4, CO1, W10: only through an open wallet of the caller; anyone else gets 404. */
     @Transactional(readOnly = true)
     public WithdrawalView withdrawalOf(UUID userId, UUID withdrawalId) {
         var withdrawal = withdrawals

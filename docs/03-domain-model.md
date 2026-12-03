@@ -101,11 +101,11 @@ The balance of a wallet is `sum(CREDIT) − sum(DEBIT)` of its entries.
 - **W7** Only an administrator can lift or relax a restriction.
 - **W8** A customer can close their own wallet only if it is `ACTIVE`, its balance is zero and it has no `PENDING` withdrawals.
 - **W9** `CLOSED` is final: a closed wallet cannot change status again. Its account number is not reassigned.
-- **W10** A customer can only see and operate their own wallets that are not closed. Another customer's wallet, or one of their own that is closed, answers as if it did not exist; so do its history and the transfers and withdrawals seen through it.
+- **W10** A customer can only see and operate their own wallets that are not closed. Another customer's wallet, or one of their own that is closed, answers as if it did not exist; so do its history and the transfers and withdrawals seen through it. Two exceptions keep retries safe: closing an already closed wallet again succeeds without changing anything, and repeating a transfer or withdrawal with its `Idempotency-Key` returns the stored response (I3).
 - **W11** Only an administrator sees closed wallets and their history.
 - **W12** An administrator can open a replacement for a closed wallet, giving a reason: a new `ACTIVE` wallet of the same owner and currency, with a new id and a new account number (W2). It is possible only while the owner has no other open wallet in that currency (W1). A closed wallet is never reopened and its account number never names another wallet, so whoever knew it cannot send money to the replacement.
 - **W13** Every status change is recorded, and the records are never updated or deleted: an administrator's change with its reason, a customer closing a wallet, and the opening of a replacement. A change that leaves the status as it was is not recorded.
-- **W14** The reason of a status change is internal: the customer sees only the status.
+- **W14** The reason of a status change has 1 to 200 characters, without control, formatting or line separator characters. It is internal: the customer sees only the status, and it is never logged.
 
 ### Ledger (L)
 - **L1** Every money movement is one transaction with at least two entries, and the total of its debits equals the total of its credits.

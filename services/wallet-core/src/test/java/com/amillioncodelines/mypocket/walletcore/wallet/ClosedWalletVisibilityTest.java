@@ -62,7 +62,7 @@ class ClosedWalletVisibilityTest {
     @DisplayName("W10: a customer's closed wallet is not listed and answers as if it did not exist")
     void closedWalletIsNotSeen() throws Exception {
         var ana = register();
-        close(ars(ana));
+        closeDirectly(ars(ana));
 
         mockMvc.perform(get("/api/v1/wallets").header(HttpHeaders.AUTHORIZATION, bearer(ana)))
                 .andExpect(status().isOk())
@@ -84,7 +84,7 @@ class ClosedWalletVisibilityTest {
         var ana = register();
         var bruno = register();
         fund(ars(ana), "10.00");
-        close(ars(ana));
+        closeDirectly(ars(ana));
 
         mockMvc.perform(post("/api/v1/transfers")
                         .header(HttpHeaders.AUTHORIZATION, bearer(ana))
@@ -128,7 +128,7 @@ class ClosedWalletVisibilityTest {
                 .getContentAsString();
         String withdrawalId = JsonPath.read(withdrawal, "$.id");
 
-        close(ars(ana));
+        closeDirectly(ars(ana));
 
         mockMvc.perform(get("/api/v1/transfers/{id}", transferId).header(HttpHeaders.AUTHORIZATION, bearer(ana)))
                 .andExpect(status().isNotFound())
@@ -150,8 +150,7 @@ class ClosedWalletVisibilityTest {
                         """);
     }
 
-    // Closing through the API comes with its own rules (W8); here only the resulting status matters.
-    private void close(Wallet wallet) {
+    private void closeDirectly(Wallet wallet) {
         jdbc.update("update wallets set status = 'CLOSED' where id = ?", wallet.id());
     }
 

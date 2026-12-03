@@ -31,7 +31,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-/** Takes a customer's withdrawal request (CO1–CO5), once per idempotency key (I1–I7). */
 @Service
 public class Withdrawals {
 
@@ -97,6 +96,7 @@ public class Withdrawals {
                     userId,
                     command.walletId(),
                     command.amount(),
+                    // Closed wallets included: the record keeps the currency of whatever wallet was named.
                     wallets.findByIdAndOwnerId(command.walletId(), userId)
                             .map(wallet -> wallet.currency())
                             .orElse(null),
@@ -128,7 +128,7 @@ public class Withdrawals {
             throw new DailyLimitExceededException();
         }
         var withdrawal = withdrawals.save(Withdrawal.request(walletId, money, command.destination(), now));
-        // The withdrawal id is the reference of its ledger transactions, so each one is posted once (L1).
+        // The withdrawal id is the reference of its ledger transactions; the unique reference posts each one once.
         ledger.move(
                 TransactionType.WITHDRAWAL,
                 money,

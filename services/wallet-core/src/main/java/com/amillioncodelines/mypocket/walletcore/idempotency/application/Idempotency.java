@@ -46,7 +46,6 @@ public class Idempotency {
     /**
      * @param request what identifies the request (I4): the parsed, normalized command, so formatting differences
      *     in the original body do not matter
-     * @param action the operation; runs in the same transaction as the record
      */
     public Response execute(
             UUID userId,
