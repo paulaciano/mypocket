@@ -26,4 +26,11 @@ public class WalletHistory {
         var wallet = walletQueries.walletOf(ownerId, walletId);
         return entries.history(wallet.id(), PageRequest.of(page, size));
     }
+
+    /** W11, L6: an administrator sees the history of any customer wallet, closed ones included. */
+    @Transactional(readOnly = true)
+    public Page<HistoryRow> ofCustomerWallet(UUID walletId, int page, int size) {
+        var wallet = walletQueries.customerWallet(walletId);
+        return entries.history(wallet.id(), PageRequest.of(page, size));
+    }
 }

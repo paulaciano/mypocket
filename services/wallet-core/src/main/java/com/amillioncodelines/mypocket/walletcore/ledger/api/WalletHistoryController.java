@@ -30,4 +30,12 @@ class WalletHistoryController {
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
         return PageResponse.of(walletHistory.of(CurrentUser.id(jwt), walletId, page, size), EntryResponse::from);
     }
+
+    @GetMapping("/api/v1/admin/wallets/{walletId}/entries")
+    PageResponse<EntryResponse> entriesForAdmin(
+            @PathVariable UUID walletId,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return PageResponse.of(walletHistory.ofCustomerWallet(walletId, page, size), EntryResponse::from);
+    }
 }

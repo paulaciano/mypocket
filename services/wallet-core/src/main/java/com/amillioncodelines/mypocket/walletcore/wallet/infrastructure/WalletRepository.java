@@ -26,6 +26,10 @@ public interface WalletRepository extends JpaRepository<Wallet, UUID> {
 
     List<Wallet> findByOwnerIdOrderByCurrency(UUID ownerId);
 
+    List<Wallet> findByOwnerId(UUID ownerId);
+
+    Optional<Wallet> findByAccountNumber(String accountNumber);
+
     Optional<Wallet> findByIdAndOwnerId(UUID id, UUID ownerId);
 
     /** W10: what a customer sees of their own wallets; closed ones are only for administrators (W11). */
