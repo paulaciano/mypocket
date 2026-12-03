@@ -1,74 +1,286 @@
 # MyPocket
 
-Backend core of a digital wallet: multi-currency wallets, cash-in, instant P2P transfers and
+**English** · [Español](README.es.md)
+
+**Backend core of a digital wallet:** multi-currency wallets, cash-in, instant P2P transfers and
 withdrawals, on an immutable double-entry ledger, with real-time fraud detection through Kafka events.
 
-> **Status:** `0.5.0`: users, wallets, double-entry ledger, signed cash-ins, idempotent P2P transfers, withdrawals with limits, payout retries and confirmed cancellation, and the wallet lifecycle (restrictions, closing, replacement wallets). Next: events through Kafka. See the
-> [documentation](docs/README.md), the [roadmap](docs/07-roadmap.md) and the [changelog](CHANGELOG.md).
+[![CI](https://github.com/paulaciano/mypocket/actions/workflows/ci.yml/badge.svg)](https://github.com/paulaciano/mypocket/actions/workflows/ci.yml)
+![Java 25](https://img.shields.io/badge/Java-25-ED8B00?logo=openjdk&logoColor=white)
+![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot-4-6DB33F?logo=springboot&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 
-## Requirements
+---
 
-- Java 25
-- Docker (integration tests use Testcontainers; the platform runs with Docker Compose)
+## What does it do?
 
-Maven is not required: the project ships the Maven wrapper (`./mvnw`).
+| | Feature |
+|---|---|
+| 👤 **Accounts** | Sign-up, JWT login, `CUSTOMER` and `ADMIN` roles. Signing up opens one wallet in ARS and one in USD, each with its own account number. |
+| 📒 **Ledger** | Every movement is an immutable, balanced double-entry transaction. Balances can never go negative, and every cent can be traced. |
+| 📥 **Cash-in** | Money arrives through webhooks signed by the payment provider. A repeated webhook never credits a wallet twice. |
+| 💸 **Transfers** | Instant, atomic transfers to any account number in the same currency. A repeated request (same `Idempotency-Key`) gets the original answer instead of sending the money again. |
+| 🏧 **Withdrawals** | Money to an external account, reserved at once and paid out by the provider, with per-operation and daily limits. If the payout fails or is cancelled, the money returns to the wallet. |
+| 🔒 **Wallet lifecycle** | Administrators can block debits or freeze a wallet. Customers can close a wallet, and an administrator can open a replacement with a new account number. |
+| 🚨 **Fraud detection** | A separate service watches transfers through Kafka and restricts suspicious wallets. *Planned: see [Project status](#project-status).* |
 
-## Build and test
+The API is the whole product: there is no user interface. The payment provider is simulated by a
+script that sends signed webhooks, like a real one would.
+
+## Architecture at a glance
+
+Two services that share no code and no database and talk only through Kafka, so either can be
+replaced ([ADR-0002](docs/adr/0002-services-communicate-only-through-kafka.md)).
+
+```mermaid
+flowchart LR
+    C([Customer / Admin]) -->|REST + JWT| WC
+    P([Payment provider<br/>simulated]) -->|signed webhooks| WC
+    WC -->|payout requests| P
+    subgraph Platform
+        WC[wallet-core] -->|SQL| PG[(PostgreSQL)]
+        WC -->|TransferCompleted| K[(Kafka)]
+        K --> FD[fraud-detector]
+        FD -->|FraudAlertTriggered| K
+        K -->|restrict wallet| WC
+    end
+```
+
+- **wallet-core** owns all the money: users, wallets, ledger, cash-in, transfers and withdrawals. It is
+  a modular monolith organized by feature.
+- **fraud-detector** reads transfer events and asks for a wallet to be restricted. It has no database.
+
+**Stack:** Java 25 · Spring Boot 4 (Web MVC, Data JPA, Security, Validation, Actuator) · PostgreSQL ·
+Flyway · Kafka · springdoc-openapi · Testcontainers · Docker Compose · GitHub Actions.
+
+## How to try it on your machine
+
+### 1. Requirements
+
+| Tool | What for | How to check it |
+|------|----------|-----------------|
+| [Docker](https://docs.docker.com/get-started/get-docker/) (Docker Desktop or Docker Engine), **running** | Run the platform | `docker info` answers without errors |
+| [Git](https://git-scm.com/downloads) | Clone the repository | `git --version` |
+| `curl`, `openssl` and [`jq`](https://jqlang.org/download/) | Try the API from the terminal and simulate the payment provider | `jq --version` (macOS and most Linux distributions already include `curl` and `openssl`) |
+| [JDK 25](https://adoptium.net/temurin/releases/?version=25) | Only to run the tests or start the service from the sources | `java -version` shows `25` |
+
+There is no need to install Maven or PostgreSQL: the project includes the Maven wrapper (`./mvnw`),
+and the database runs in a container. Ports `8080` (the API) and `5432` (PostgreSQL) must be free.
+On Windows, run the commands in [WSL](https://learn.microsoft.com/windows/wsl/install) or Git Bash.
+
+### 2. Clone and start
+
+```bash
+git clone https://github.com/paulaciano/mypocket.git
+cd mypocket
+docker compose up --build
+```
+
+The first run takes a few minutes, because it builds the service and downloads the images. The
+platform is ready when the log shows `Started WalletCoreApplication`; check it from another terminal:
+
+```bash
+curl localhost:8080/actuator/health   # {"groups":["liveness","readiness"],"status":"UP"}
+```
+
+The platform starts with the development profile, which uses example credentials only and creates a
+**development administrator**: `admin@example.com`, with the password `admin-dev-example`.
+
+| | URL |
+|---|---|
+| Swagger UI | http://localhost:8080/swagger-ui.html |
+| OpenAPI specification | http://localhost:8080/v3/api-docs |
+| Health | http://localhost:8080/actuator/health |
+
+### 3. Try the API from the terminal
+
+This walkthrough follows the money: two customers sign up, one receives money from outside, sends
+part of it to the other and withdraws some more. Run the blocks in order, in the same terminal, from
+the repository folder.
+
+**Sign up two customers and log in.** Each one gets an ARS and a USD wallet.
+
+```bash
+curl -s -X POST localhost:8080/api/v1/auth/register -H 'Content-Type: application/json' \
+  -d '{"email": "ana@example.com", "password": "ana-secure-password"}'
+curl -s -X POST localhost:8080/api/v1/auth/register -H 'Content-Type: application/json' \
+  -d '{"email": "bruno@example.com", "password": "bruno-secure-password"}'
+
+ANA=$(curl -s -X POST localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' \
+  -d '{"email": "ana@example.com", "password": "ana-secure-password"}' | jq -r .accessToken)
+BRUNO=$(curl -s -X POST localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' \
+  -d '{"email": "bruno@example.com", "password": "bruno-secure-password"}' | jq -r .accessToken)
+```
+
+**See the wallets** and keep the ARS ones (always listed first):
+
+```bash
+curl -s localhost:8080/api/v1/wallets -H "Authorization: Bearer $ANA" | jq
+
+ANA_WALLET=$(curl -s localhost:8080/api/v1/wallets -H "Authorization: Bearer $ANA" | jq -r '.[0].id')
+ANA_ACCOUNT=$(curl -s localhost:8080/api/v1/wallets -H "Authorization: Bearer $ANA" | jq -r '.[0].accountNumber')
+BRUNO_ACCOUNT=$(curl -s localhost:8080/api/v1/wallets -H "Authorization: Bearer $BRUNO" | jq -r '.[0].accountNumber')
+```
+
+**Receive money from outside.** The payment provider announces it with a signed webhook;
+`scripts/provider.sh` plays that role:
+
+```bash
+scripts/provider.sh cash-in "$ANA_ACCOUNT" ARS 10000
+```
+
+**Transfer to another customer.** Each transfer needs a new `Idempotency-Key`: sending the same
+request with the same key again returns the original answer without moving the money twice.
+
+```bash
+curl -s -X POST localhost:8080/api/v1/transfers -H "Authorization: Bearer $ANA" \
+  -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
+  -d "{\"sourceWalletId\": \"$ANA_WALLET\", \"destinationAccountNumber\": \"$BRUNO_ACCOUNT\", \"amount\": \"2500.00\", \"description\": \"Dinner\"}" | jq
+```
+
+Amounts are always JSON strings with up to 2 decimals (`"2500.00"`), never numbers.
+
+**Withdraw to an external account.** The answer is `202` with status `PENDING`: the money is reserved
+until the provider settles the payout. Settle it with the provider script:
+
+```bash
+WITHDRAWAL=$(curl -s -X POST localhost:8080/api/v1/wallets/$ANA_WALLET/withdrawals \
+  -H "Authorization: Bearer $ANA" -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"amount": "1500.00", "destination": "CBU 0170099220000067797370"}' | jq -r .id)
+
+scripts/provider.sh settle "$WITHDRAWAL" COMPLETED   # or FAILED: the money returns to the wallet
+curl -s localhost:8080/api/v1/withdrawals/$WITHDRAWAL -H "Authorization: Bearer $ANA" | jq
+```
+
+**See the history** of the wallet, newest first: the cash-in, the transfer and the withdrawal.
+
+```bash
+curl -s localhost:8080/api/v1/wallets/$ANA_WALLET/entries -H "Authorization: Bearer $ANA" | jq
+```
+
+**Act as an administrator.** Find a wallet by its account number and block its debits; after that,
+the customer can still receive money but cannot send or withdraw it (`422 WALLET_CANNOT_SEND`).
+
+```bash
+ADMIN=$(curl -s -X POST localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' \
+  -d '{"email": "admin@example.com", "password": "admin-dev-example"}' | jq -r .accessToken)
+
+curl -s "localhost:8080/api/v1/admin/wallets?accountNumber=$ANA_ACCOUNT" -H "Authorization: Bearer $ADMIN" | jq
+curl -s -X PUT localhost:8080/api/v1/admin/wallets/$ANA_WALLET/status -H "Authorization: Bearer $ADMIN" \
+  -H 'Content-Type: application/json' -d '{"status": "DEBIT_BLOCKED", "reason": "Manual review"}' | jq
+```
+
+Every endpoint, with its parameters, examples and error codes, is in [API design](docs/04-api.md).
+
+### 4. Try the API from Swagger UI
+
+1. Open http://localhost:8080/swagger-ui.html.
+2. Under **auth-controller**, open `POST /api/v1/auth/login`, click **Try it out** and send the
+   administrator's credentials, or those of a customer you signed up:
+   ```json
+   { "email": "admin@example.com", "password": "admin-dev-example" }
+   ```
+3. Copy the `accessToken` value from the response.
+4. Click **Authorize** (top right), paste the token **without** typing `Bearer` before it, and confirm.
+5. You can now call the endpoints of that role: an administrator uses `/api/v1/admin/...`, a customer
+   everything else.
+
+The access token lasts 15 minutes: when it expires, log in again. Webhooks need a signature, so send
+them with `scripts/provider.sh` rather than from Swagger UI.
+
+### 5. Simulate the payment provider
+
+`scripts/provider.sh` signs and sends the provider's webhooks with the development example secret:
+
+```bash
+scripts/provider.sh cash-in 7310582940 ARS 1500.50          # account number, currency, amount
+scripts/provider.sh cash-in 7310582940 ARS 1500.50 PRV-001  # with an explicit provider reference
+scripts/provider.sh settle <withdrawal-id> COMPLETED        # paid out
+scripts/provider.sh settle <withdrawal-id> FAILED           # money back to the wallet
+```
+
+- Sending the same cash-in reference again returns the original result without crediting the wallet
+  twice.
+- Repeating a settlement needs the same reference (the third argument); another outcome or reference
+  is rejected.
+- A withdrawal nobody settles is cancelled 24 hours after its payout was accepted, and its money
+  returns to the wallet.
+- `MYPOCKET_URL` and `MYPOCKET_PROVIDER_WEBHOOK_SECRET` override the target and the secret.
+
+### 6. Stop and start from scratch
+
+- **Stop:** `Ctrl+C` in the terminal where the platform runs, or `docker compose stop`. The data is
+  kept for the next time.
+- **Start from scratch:** `docker compose down -v` deletes the local database. On the next start, only
+  the administrator exists.
+
+### 7. Run the tests
 
 ```bash
 ./mvnw verify
 ```
 
-Checks formatting, compiles and runs all tests against a real PostgreSQL started by Testcontainers.
-Fix formatting with `./mvnw -pl services/wallet-core spotless:apply`.
+It runs the format check and all the unit and integration tests. Integration tests use a real
+PostgreSQL through [Testcontainers](https://testcontainers.com/), so **Docker must be running**. To
+format the code: `./mvnw -pl services/wallet-core spotless:apply`.
 
-## Run
+### 8. Run the service from the sources
 
-Whole platform:
-
-```bash
-docker compose up --build
-curl localhost:8080/actuator/health
-```
-
-Both ways use the development profile with example credentials only, create an administrator
-account `admin@example.com` / `admin-dev-example`, and serve the API reference at
-<http://localhost:8080/swagger-ui.html>.
-
-For development, run PostgreSQL in Docker and the service from the sources:
+To change the code, run PostgreSQL in Docker and wallet-core with the Maven wrapper (development
+profile, same credentials and URLs as above):
 
 ```bash
 docker compose up -d postgres
 ./mvnw -pl services/wallet-core spring-boot:run
 ```
 
-## Simulate the payment provider
+On Windows, use `mvnw.cmd`. If the whole platform is running, stop it first with `docker compose stop`.
 
-Cash-ins and withdrawal settlements arrive as webhooks signed by the payment provider.
-`scripts/provider.sh` plays that role (it needs `curl` and `openssl`) and uses the development example
-secret by default:
+### Common problems
 
-```bash
-scripts/provider.sh cash-in 7310582940 ARS 1500.50          # account number, currency, amount
-scripts/provider.sh cash-in 7310582940 ARS 1500.50 PRV-001  # with an explicit provider reference
-```
+| Symptom | Cause and fix |
+|---------|---------------|
+| `Cannot connect to the Docker daemon` | Docker is not running. Open Docker Desktop (or start the service) and check with `docker info`. |
+| `port is already allocated` or `Address already in use` | Another process uses port `5432` or `8080`, for example a locally installed PostgreSQL. Stop it before starting. |
+| `release version 25 not supported`, or another Java version error | Another JDK is active. Install JDK 25 and check with `java -version`; if you have several, set `JAVA_HOME` to point to 25. |
+| `401 UNAUTHORIZED` | The token is missing or expired. Log in again. |
+| `403 FORBIDDEN` | The token belongs to the other role: administrators cannot use customer endpoints, and customers cannot use `/admin`. |
+| `401 INVALID_SIGNATURE` from `provider.sh` | The platform uses another webhook secret. Set `MYPOCKET_PROVIDER_WEBHOOK_SECRET` to the same value. |
+| `409 IDEMPOTENCY_KEY_REUSED` | The `Idempotency-Key` was already used with another body. Use a new key for each new operation. |
 
-Sending the same reference again returns the original result without crediting the wallet twice.
+## Documentation
 
-A withdrawal stays `PENDING` until the provider settles it. Its payout is accepted at once by the
-simulated provider; settle it with the withdrawal id returned by the API:
+The full documentation is in [`docs/`](docs/README.md), which starts with a one-page overview with
+diagrams:
 
-```bash
-scripts/provider.sh settle 01a2381f-a4f1-7f70-829a-a982c34054fa COMPLETED  # paid out
-scripts/provider.sh settle 01a2381f-a4f1-7f70-829a-a982c34054fa FAILED     # money back to the wallet
-```
+- [Vision and scope](docs/01-vision-and-scope.md)
+- [Architecture](docs/02-architecture.md)
+- [Domain model and business rules](docs/03-domain-model.md)
+- [API design](docs/04-api.md)
+- [Security](docs/05-security.md)
+- [Quality and workflow](docs/06-quality-and-workflow.md)
+- [Roadmap](docs/07-roadmap.md)
+- [AI-assisted development](docs/08-ai-assisted-development.md)
+- [Architecture decision records (ADR)](docs/adr/)
+- [Changelog](CHANGELOG.md)
 
-Repeating a settlement needs the same reference (the third argument); another outcome or reference
-is rejected. A withdrawal nobody settles is cancelled 24 hours after its payout was accepted, and its
-money returns to the wallet.
+## Project status
 
-`MYPOCKET_URL` and `MYPOCKET_PROVIDER_WEBHOOK_SECRET` override the target and the secret.
+Development goes through phases ([roadmap](docs/07-roadmap.md)). The current version is `0.5.0`.
+
+| Version | Scope | Status |
+|---------|-------|:------:|
+| 0.1.0 · Foundation | Users, authentication and wallets | ✅ Done |
+| 0.2.0 · Ledger | Double-entry ledger and signed cash-ins | ✅ Done |
+| 0.3.0 · Transfers | Idempotent P2P transfers under concurrency | ✅ Done |
+| 0.4.0 · Withdrawals | Withdrawals with limits, payout retries and confirmed cancellation | ✅ Done |
+| 0.5.0 · Wallet lifecycle | Restrictions, closing and replacement wallets | ✅ Done |
+| 0.6.0 · Events | Transactional outbox and Kafka | ⏳ Next |
+| 0.7.0 · Fraud detector | Second service with real-time rules | ⏳ Planned |
+| 0.8.0 · Observability | Metrics, Prometheus and Grafana | ⏳ Planned |
+| 1.0.0 · Release | Full platform and final review | ⏳ Planned |
 
 ## License
 
-[MIT](LICENSE)
+Distributed under the [MIT license](LICENSE).
