@@ -43,6 +43,14 @@ public interface WalletRepository extends JpaRepository<Wallet, UUID> {
               and w.status <> com.amillioncodelines.mypocket.walletcore.wallet.domain.WalletStatus.CLOSED""")
     Optional<Wallet> findOpenByIdAndOwnerId(UUID id, UUID ownerId);
 
+    /** W1: whether the customer already has a wallet in this currency that is not closed. */
+    @Query("""
+            select count(w) > 0 from Wallet w
+            where w.ownerId = :ownerId
+              and w.currency = :currency
+              and w.status <> com.amillioncodelines.mypocket.walletcore.wallet.domain.WalletStatus.CLOSED""")
+    boolean existsOpen(UUID ownerId, Currency currency);
+
     Optional<Wallet> findByPurposeAndCurrency(SystemPurpose purpose, Currency currency);
 
     /**

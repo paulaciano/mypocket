@@ -37,6 +37,15 @@ public class WalletOpening {
                 .toList();
     }
 
+    /**
+     * W12: a new wallet for a customer whose wallet in this currency was closed. Flushed, so a second open wallet
+     * in the currency fails here. Must run inside the caller's transaction.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Wallet openReplacement(UUID ownerId, Currency currency) {
+        return wallets.saveAndFlush(Wallet.open(newAccountNumber(), ownerId, currency, clock.instant()));
+    }
+
     private String newAccountNumber() {
         for (int attempt = 0; attempt < MAX_ACCOUNT_NUMBER_ATTEMPTS; attempt++) {
             var candidate = AccountNumber.generate(random);
