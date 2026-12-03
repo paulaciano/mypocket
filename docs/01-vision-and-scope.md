@@ -13,7 +13,7 @@ The product is API-only (REST plus domain events). There is no user interface.
 | Actor | What they do |
 |---|---|
 | **Customer** | Registers, sees their wallets and history, sends money to other customers, withdraws money, closes a wallet. |
-| **Administrator** | Restricts wallets (blocks debits or freezes them) and reactivates them. |
+| **Administrator** | Restricts wallets (blocks debits or freezes them) and reactivates them, sees closed wallets and opens replacement wallets. |
 | **Payment provider** (simulated) | Notifies incoming funds (cash-in) and the outcome of withdrawals (cash-out) through signed webhooks. |
 | **Fraud detector** (internal service) | Watches transfers in real time and asks for a wallet to be restricted when it detects an anomaly. |
 
@@ -41,7 +41,13 @@ A wallet is `ACTIVE`, `DEBIT_BLOCKED`, `FROZEN` or `CLOSED`.
 - Both restrictions can be applied by an administrator or by the fraud detector. Only an administrator
   can lift a restriction or change one for the other.
 - **Closed** wallets are permanently disabled. Customers close their own wallets, which requires a zero
-  balance and no withdrawals in progress.
+  balance and no withdrawals in progress. From then on the customer no longer sees the wallet; only an
+  administrator sees it and its history.
+- A closed wallet is never reopened, and its account number is never used again. An administrator can
+  give the customer a **replacement**: a new wallet in the same currency, with a new account number, so
+  nobody who knew the old number can send money to it.
+- Every status change is recorded with who made it and why. The reason is internal: customers see only
+  the status.
 
 ### Cash-in (funding)
 The payment provider notifies, through a signed webhook, that money arrived for a wallet. The wallet
@@ -87,6 +93,7 @@ exposed to Prometheus and shown in a Grafana dashboard.
 - Real banking or card integrations: the payment provider and its payout API are simulated.
 - Identity verification (KYC), password recovery, refresh tokens, multi-factor authentication.
 - Fees, interest, refunds of P2P transfers, scheduled or recurring payments.
-- Reopening closed wallets.
+- Reopening a closed wallet or reusing its account number (a replacement is a new wallet).
+- Customers opening wallets themselves.
 - Production deployment (cloud, Kubernetes, high availability).
 - Distributed tracing.

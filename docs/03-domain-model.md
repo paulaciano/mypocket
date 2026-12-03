@@ -8,7 +8,7 @@ can be traced to the tests that verify it.
 | Term | Meaning |
 |---|---|
 | **User** | A person who logs in: a customer or an administrator. Identified by a platform-generated user id. |
-| **Wallet** | Where a customer holds money in one currency, with its balance and status. Each customer has one wallet per currency. MyPocket as a whole is a digital wallet product; in these documents "wallet" always means this per-currency wallet. |
+| **Wallet** | Where a customer holds money in one currency, with its balance and status. Each customer has at most one open wallet per currency. MyPocket as a whole is a digital wallet product; in these documents "wallet" always means this per-currency wallet. |
 | **Account number** | The public 10-digit number of a wallet, used to receive cash-ins and transfers. It names a wallet; it is not a separate concept. |
 | **System wallet** | A platform wallet with no owner and no account number, the counterpart of money entering, leaving or in transit (`EXTERNAL`, `WITHDRAWALS_IN_TRANSIT`). |
 | **Transaction** | One money movement in the ledger (cash-in, transfer, withdrawal and its settlement or reversal). |
@@ -25,6 +25,7 @@ erDiagram
     WALLET ||--o{ LEDGER_ENTRY : "has"
     TRANSACTION ||--|{ LEDGER_ENTRY : "is made of"
     WALLET ||--o{ WITHDRAWAL : "requests"
+    WALLET ||--o{ WALLET_STATUS_CHANGE : "records"
     WITHDRAWAL ||--|{ TRANSACTION : "is settled by"
     USER ||--o{ IDEMPOTENCY_RECORD : "sends"
 ```
@@ -32,7 +33,8 @@ erDiagram
 | Entity | Main attributes |
 |---|---|
 | **User** | id, email (unique, case-insensitive), password hash, role (`CUSTOMER`, `ADMIN`), created at |
-| **Wallet** | id, account number (customer wallets), owner (user, or none for system wallets), kind (`CUSTOMER`, `SYSTEM`), system purpose, currency, status, status reason, balance, created at |
+| **Wallet** | id, account number (customer wallets), owner (user, or none for system wallets), kind (`CUSTOMER`, `SYSTEM`), system purpose, currency, status, balance, created at |
+| **WalletStatusChange** | id, wallet, previous status (none when the wallet is opened as a replacement), new status, reason, who made it (`ADMIN` or `CUSTOMER`, and their user id), created at |
 | **Transaction** | id, type (`CASH_IN`, `TRANSFER`, `WITHDRAWAL`, `WITHDRAWAL_SETTLEMENT`, `WITHDRAWAL_REVERSAL`), currency, amount, external reference (the provider reference of a cash-in, the withdrawal id of a withdrawal and its settlement or reversal), description (transfers), created at |
 | **LedgerEntry** | id, transaction, wallet, direction (`DEBIT`, `CREDIT`), amount, created at |
 | **Withdrawal** | id, wallet, amount, destination (external account), status (`PENDING`, `COMPLETED`, `FAILED`), payout state (to request, requested, cancellation requested), payout attempts, next attempt time and when the provider accepted the payout, provider reference, created at, settled at |
@@ -82,7 +84,7 @@ The balance of a wallet is `sum(CREDIT) − sum(DEBIT)` of its entries.
 - **P2** Customers, wallets, transfers and events refer to people only through platform-generated identifiers (user id, wallet id, account number).
 
 ### Wallets (W)
-- **W1** A customer has exactly one wallet per currency.
+- **W1** A customer has at most one wallet per currency that is not `CLOSED`. Registration opens one in each currency.
 - **W2** A new wallet is `ACTIVE` and gets a unique **account number**: 10 digits, the last one a Luhn check digit, generated randomly by the platform and never reused.
 - **W3** Status rules for money movement:
 
@@ -99,7 +101,11 @@ The balance of a wallet is `sum(CREDIT) − sum(DEBIT)` of its entries.
 - **W7** Only an administrator can lift or relax a restriction.
 - **W8** A customer can close their own wallet only if it is `ACTIVE`, its balance is zero and it has no `PENDING` withdrawals.
 - **W9** `CLOSED` is final: a closed wallet cannot change status again. Its account number is not reassigned.
-- **W10** A customer can only see and operate wallets they own. Access to another customer's wallet answers as if it did not exist.
+- **W10** A customer can only see and operate their own wallets that are not closed. Another customer's wallet, or one of their own that is closed, answers as if it did not exist; so do its history and the transfers and withdrawals seen through it.
+- **W11** Only an administrator sees closed wallets and their history.
+- **W12** An administrator can open a replacement for a closed wallet, giving a reason: a new `ACTIVE` wallet of the same owner and currency, with a new id and a new account number (W2). It is possible only while the owner has no other open wallet in that currency (W1). A closed wallet is never reopened and its account number never names another wallet, so whoever knew it cannot send money to the replacement.
+- **W13** Every status change is recorded, and the records are never updated or deleted: an administrator's change with its reason, a customer closing a wallet, and the opening of a replacement. A change that leaves the status as it was is not recorded.
+- **W14** The reason of a status change is internal: the customer sees only the status.
 
 ### Ledger (L)
 - **L1** Every money movement is one transaction with at least two entries, and the total of its debits equals the total of its credits.
