@@ -80,6 +80,15 @@ public class Wallet {
         balance = balance.subtract(amount);
     }
 
+    /** Callers hold the wallet row lock and enforce the status rules (W5, W9). */
+    public void changeStatus(WalletStatus newStatus) {
+        requireCustomer();
+        if (status == WalletStatus.CLOSED) {
+            throw new IllegalStateException("A closed wallet cannot change status (W9)");
+        }
+        status = newStatus;
+    }
+
     public boolean covers(BigDecimal amount) {
         return balance.compareTo(amount) >= 0;
     }

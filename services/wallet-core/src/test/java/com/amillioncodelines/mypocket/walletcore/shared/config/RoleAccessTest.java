@@ -33,7 +33,7 @@ class RoleAccessTest {
     @Test
     @DisplayName("S3: /admin endpoints require the ADMIN role")
     void adminEndpointsRequireAdmin() throws Exception {
-        // Nothing is mapped under /admin yet: 404 means the request passed authorization.
+        // An unmapped path: 404 means the request passed authorization.
         mockMvc.perform(get("/api/v1/admin/anything").header(HttpHeaders.AUTHORIZATION, bearer("ADMIN")))
                 .andExpect(status().isNotFound());
         mockMvc.perform(get("/api/v1/admin/anything").header(HttpHeaders.AUTHORIZATION, bearer("CUSTOMER")))
