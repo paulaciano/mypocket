@@ -18,6 +18,13 @@ public interface WithdrawalRepository extends JpaRepository<Withdrawal, UUID> {
     @Query("select w from Withdrawal w where w.id = :id")
     Optional<Withdrawal> lockById(UUID id);
 
+    /** W8: a wallet with withdrawals in progress cannot be closed. */
+    @Query("""
+            select count(w) > 0 from Withdrawal w
+            where w.walletId = :walletId
+              and w.status = com.amillioncodelines.mypocket.walletcore.cashout.domain.WithdrawalStatus.PENDING""")
+    boolean existsPendingFor(UUID walletId);
+
     /** CO4: what the wallet has withdrawn since {@code from}; failed withdrawals returned the money. */
     @Query("""
             select coalesce(sum(w.amount), 0) from Withdrawal w
