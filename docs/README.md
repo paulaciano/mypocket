@@ -176,6 +176,7 @@ sequenceDiagram
     participant K as Kafka
     participant F as fraud-detector
     participant W as wallet-core
+    Note over R: right after the transfer commits
     R->>DB: read unpublished events
     R->>K: publish TransferCompleted
     R->>DB: mark published
@@ -187,6 +188,7 @@ sequenceDiagram
 ```
 
 - Events are published at least once and in order per wallet; consumers ignore repeats by event id.
+- If Kafka is down, transfers go on: their events wait in the outbox and go out when it is back.
 - The detector keeps its windows in memory and raises one alert per wallet per window.
 - An alert only makes a wallet more restrictive. Lifting a restriction is always an administrator's
   decision.
@@ -216,7 +218,7 @@ stateDiagram-v2
 - Closing is final: the wallet disappears for the customer and only an administrator sees it.
 - Its account number is never reused. An administrator can open a **replacement**: a new wallet in the
   same currency with a new number, so whoever knew the old one cannot send money to it.
-- Every status change is recorded with who made it and, for an administrator, why. The reason is internal.
+- Every status change is recorded with who made it and, for an administrator or a fraud alert, why. The reason is internal.
 
 ## Security in short
 

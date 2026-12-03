@@ -113,7 +113,9 @@ sequenceDiagram
     API->>DB: store response in idempotency record
     API->>DB: COMMIT
     API-->>C: 201 Created
-    R->>DB: SELECT unpublished ... FOR UPDATE SKIP LOCKED
+    API-)R: after commit: start a pass
+    R->>DB: take the relay advisory lock (one pass at a time)
+    R->>DB: SELECT unpublished ORDER BY creation
     R->>K: publish TransferCompleted
     R->>DB: mark published
     K->>F: TransferCompleted
@@ -130,7 +132,7 @@ sequenceDiagram
 | [0003](adr/0003-double-entry-ledger.md) | Double-entry ledger with cached balance on customer wallets |
 | [0004](adr/0004-pessimistic-locking-in-deterministic-order.md) | Pessimistic locking in deterministic order |
 | [0005](adr/0005-idempotency-in-postgresql.md) | Idempotency stored in PostgreSQL inside the business transaction |
-| [0006](adr/0006-transactional-outbox.md) | Transactional outbox with a polling relay |
+| [0006](adr/0006-transactional-outbox.md) | Transactional outbox with a relay triggered after commit |
 | [0007](adr/0007-self-issued-jwt.md) | Self-issued JWT for authentication |
 | [0008](adr/0008-signed-provider-webhooks.md) | HMAC-signed webhooks from the payment provider |
 | [0009](adr/0009-money-representation.md) | Money representation |

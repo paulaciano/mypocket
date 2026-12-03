@@ -220,4 +220,25 @@ order inside a partition (E3).
 | `wallet.transfers` | `TransferCompleted` | wallet-core → fraud-detector | sender wallet id | `transferId`, `sourceWalletId`, `destinationWalletId`, `currency`, `amount` |
 | `fraud.alerts` | `FraudAlertTriggered` | fraud-detector → wallet-core | wallet id | `walletId`, `requestedStatus` (`DEBIT_BLOCKED` or `FROZEN`), `rule`, `detail` |
 
+- `eventId` is a UUID, unique per event; consumers deduplicate by it (E2). `occurredAt` is when the
+  transfer or the alert happened. Amounts are strings, as in the REST API.
+- Both topics have 3 partitions; wallet-core declares them at startup.
+- Consumers ignore unknown fields, so a producer can add fields without breaking them, and accept
+  only the `version` they know (today `1`).
+- `rule` is 1 to 50 uppercase letters, digits or `_`; `detail` is 1 to 120 characters without control,
+  formatting or line separator characters. wallet-core records them as the reason of the status
+  change (`TRANSFER_RATE: 11 transfers in 60 s`, W13). An alert outside this contract is logged and
+  discarded (E6).
+
+```json
+{
+  "eventId": "01a2381f-a4f1-7f70-829a-a982c34054fa",
+  "type": "FraudAlertTriggered",
+  "version": 1,
+  "occurredAt": "2026-11-20T15:04:05Z",
+  "payload": { "walletId": "…", "requestedStatus": "DEBIT_BLOCKED", "rule": "TRANSFER_RATE",
+               "detail": "11 transfers in 60 s" }
+}
+```
+
 This contract is the only coupling between the services (ADR-0002). Events carry identifiers only, never personal data (P1).
