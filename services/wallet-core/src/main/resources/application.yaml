@@ -26,6 +26,19 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  kafka:
+    bootstrap-servers: ${MYPOCKET_KAFKA_BOOTSTRAP_SERVERS}
+    admin:
+      # The relay creates the topics when Kafka is reachable, so startup never waits for it (E5).
+      auto-create: false
+      operation-timeout: 5s
+    producer:
+      acks: all
+      properties:
+        # E5: a send to an unreachable broker fails within seconds, so the relay backs off instead of hanging.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
 
 # The API description and Swagger UI are switched on only by the development profile (S13).
 springdoc:
@@ -63,6 +76,13 @@ mypocket:
     retry-window: 6h
     settlement-deadline: 24h
     cancellation-recheck: 15m
+  # E5, ADR-0006: retries of the event relay while Kafka is unavailable or another pass holds the lock.
+  events:
+    relay:
+      initial-delay: 1s
+      max-delay: 1m
+      busy-retry: 1s
+      batch-size: 100
   admin:
     email: ${MYPOCKET_ADMIN_EMAIL:}
     password: ${MYPOCKET_ADMIN_PASSWORD:}
