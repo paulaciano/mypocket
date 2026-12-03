@@ -11,7 +11,7 @@ each other.
 | [0003](0003-double-entry-ledger.md) | Double-entry ledger with cached balance on customer wallets | Accepted |
 | [0004](0004-pessimistic-locking-in-deterministic-order.md) | Pessimistic locking in deterministic order | Accepted |
 | [0005](0005-idempotency-in-postgresql.md) | Idempotency stored in PostgreSQL inside the business transaction | Accepted |
-| [0006](0006-transactional-outbox.md) | Transactional outbox with a polling relay | Accepted |
+| [0006](0006-transactional-outbox.md) | Transactional outbox with a relay triggered after commit | Accepted |
 | [0007](0007-self-issued-jwt.md) | Self-issued JWT for authentication | Accepted |
 | [0008](0008-signed-provider-webhooks.md) | HMAC-signed webhooks from the payment provider | Accepted |
 | [0009](0009-money-representation.md) | Money representation | Accepted |

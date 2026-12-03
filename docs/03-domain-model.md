@@ -34,13 +34,14 @@ erDiagram
 |---|---|
 | **User** | id, email (unique, case-insensitive), password hash, role (`CUSTOMER`, `ADMIN`), created at |
 | **Wallet** | id, account number (customer wallets), owner (user, or none for system wallets), kind (`CUSTOMER`, `SYSTEM`), system purpose, currency, status, balance, created at |
-| **WalletStatusChange** | id, wallet, previous status (none when the wallet is opened as a replacement), new status, reason, who made it (`ADMIN` or `CUSTOMER`, and their user id), created at |
+| **WalletStatusChange** | id, wallet, previous status (none when the wallet is opened as a replacement), new status, reason, who made it (`ADMIN` or `CUSTOMER` with their user id, or `FRAUD_DETECTOR`), created at |
 | **Transaction** | id, type (`CASH_IN`, `TRANSFER`, `WITHDRAWAL`, `WITHDRAWAL_SETTLEMENT`, `WITHDRAWAL_REVERSAL`), currency, amount, external reference (the provider reference of a cash-in, the withdrawal id of a withdrawal and its settlement or reversal), description (transfers), created at |
 | **LedgerEntry** | id, transaction, wallet, direction (`DEBIT`, `CREDIT`), amount, created at |
 | **Withdrawal** | id, wallet, amount, destination (external account), status (`PENDING`, `COMPLETED`, `FAILED`), payout state (to request, requested, cancellation requested), payout attempts, next attempt time and when the provider accepted the payout, provider reference, created at, settled at |
 | **IdempotencyRecord** | user, key, request fingerprint, response status, response body, created at |
 | **RejectedOperation** | id, type (`CASH_IN`, `TRANSFER`, `WITHDRAWAL`), reason (the error code), user (customer operations), provider reference (cash-ins), source wallet, destination account number, currency, amount, created at |
 | **OutboxEvent** | id, type, aggregate key, payload (JSON), created at, published at |
+| **ProcessedEvent** | event id of a consumed event, processed at |
 
 ### System wallets
 
@@ -104,7 +105,7 @@ The balance of a wallet is `sum(CREDIT) − sum(DEBIT)` of its entries.
 - **W10** A customer can only see and operate their own wallets that are not closed. Another customer's wallet, or one of their own that is closed, answers as if it did not exist; so do its history and the transfers and withdrawals seen through it. Two exceptions keep retries safe: closing an already closed wallet again succeeds without changing anything, and repeating a transfer or withdrawal with its `Idempotency-Key` returns the stored response (I3).
 - **W11** Only an administrator sees closed wallets and their history.
 - **W12** An administrator can open a replacement for a closed wallet, giving a reason: a new `ACTIVE` wallet of the same owner and currency, with a new id and a new account number (W2). It is possible only while the owner has no other open wallet in that currency (W1). A closed wallet is never reopened and its account number never names another wallet, so whoever knew it cannot send money to the replacement.
-- **W13** Every status change is recorded, and the records are never updated or deleted: an administrator's change with its reason, a customer closing a wallet, and the opening of a replacement. A change that leaves the status as it was is not recorded.
+- **W13** Every status change is recorded, and the records are never updated or deleted: an administrator's change with its reason, a customer closing a wallet, the opening of a replacement, and a restriction by a fraud alert, with the alert's rule and detail as its reason (`TRANSFER_RATE: 11 transfers in 60 s`), or only the rule if the detail does not follow the event contract. A change that leaves the status as it was is not recorded.
 - **W14** The reason of a status change has 1 to 200 characters, without control, formatting or line separator characters. It is internal: the customer sees only the status, and it is never logged.
 
 ### Ledger (L)
@@ -167,9 +168,11 @@ The balance of a wallet is `sum(CREDIT) − sum(DEBIT)` of its entries.
 
 ### Events (E)
 - **E1** Each completed transfer emits a `TransferCompleted` event, written in the same transaction as the transfer.
-- **E2** Events are published at least once. Consumers deduplicate by event id.
+- **E2** Events are published at least once. Consumers deduplicate by event id: a repeated fraud alert changes nothing, even if an administrator lifted the restriction in between.
 - **E3** Events of the same wallet are published in the order they were committed.
-- **E4** Each fraud alert emits a `FraudAlertTriggered` event, with the requested status, that wallet-core consumes to restrict the wallet (W6).
+- **E4** Each fraud alert emits a `FraudAlertTriggered` event, with the requested status, the rule and a short detail, that wallet-core consumes to restrict the wallet (W6).
+- **E5** Money operations never wait for Kafka. While it is unavailable, events wait in the outbox and are published, in order, when it is back, also after a restart.
+- **E6** A fraud alert that cannot be applied (malformed, an unknown version, without a valid wallet id or requested status, or naming a wallet that does not exist or is not a customer wallet) is logged with its event id and discarded; it changes nothing.
 
 ### Rejected operations (R)
 - **R1** Every money operation rejected by a business rule (cash-ins with a valid signature, and customer transfers and withdrawals) is recorded with its type, the identifiers it named, the amount, the currency, the reason and the time. The record is kept even though the operation rolls back; if it cannot be written, the failure is logged and the caller still receives the original rejection.
@@ -191,3 +194,4 @@ The balance of a wallet is `sum(CREDIT) − sum(DEBIT)` of its entries.
 | Payout request retry window | 6 hours |
 | Payout settlement deadline | 24 hours after the provider accepts it |
 | Payout cancellation re-check | 15 minutes after an "in progress" answer or an unreachable provider |
+| Event relay retry while Kafka is unavailable | 1 second, doubling up to 1 minute, with no time limit |

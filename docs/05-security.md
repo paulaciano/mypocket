@@ -62,6 +62,8 @@
 
 ## Known limitations (accepted)
 
+- Kafka has no authentication or encryption: it is reachable only inside the Docker network, where
+  any container could publish a fraud alert and restrict a wallet.
 - No rate limiting on login.
 - Registration answers `409` when the email is already registered, which reveals that the email is
   registered. Avoiding it would require confirming registrations by email, which is out of scope.

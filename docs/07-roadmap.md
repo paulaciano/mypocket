@@ -10,7 +10,7 @@ of its open assumptions and ends with an updated CHANGELOG, README and tag.
 | **0.3.0** | P2P transfers and concurrency | Idempotency mechanism; transfers with deterministic locking; concurrent stress tests (opposite transfers, 100 threads). | I1–I7, T1–T8, L7, R1–R3 |
 | **0.4.0** | Cash-out and limits | Withdrawals with in-transit hold, per-operation and daily limits, payout requests to the simulated provider with retries and backoff, settlement webhook (completed / failed), confirmed cancellation of payouts not settled in time. | CO1–CO13, R1 |
 | **0.5.0** | Wallet lifecycle | Admin status changes (`ACTIVE` / `DEBIT_BLOCKED` / `FROZEN`) with their history, customer close, closed wallets visible only to administrators, replacement wallets; status checks enforced in every money operation. | W1, W3–W5, W7–W14 |
-| **0.6.0** | Events | Transactional outbox, polling relay, Kafka; `TransferCompleted`; consumer of `FraudAlertTriggered` that restricts wallets. | E1–E4, W6 |
+| **0.6.0** | Events | Transactional outbox and a relay triggered after commit, Kafka; `TransferCompleted`; consumer of `FraudAlertTriggered` that restricts wallets, with its reason recorded and repeated alerts ignored. | E1–E6, W6, W13 |
 | **0.7.0** | Fraud detector | Second service: sliding-window rule, alert emission, deduplication. | F1–F4 |
 | **0.8.0** | Observability | Business and technical metrics, Prometheus, Grafana dashboard. | S12 |
 | **1.0.0** | Release | Full `docker compose up` platform, independent project review and fixes, final README with architecture and trade-offs. | all |
