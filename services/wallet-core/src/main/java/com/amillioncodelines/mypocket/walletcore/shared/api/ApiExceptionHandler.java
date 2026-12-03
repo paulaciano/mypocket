@@ -36,6 +36,19 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(InvalidParametersException.class)
+    ProblemDetail handleInvalidParameters(InvalidParametersException ex) {
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "One or more fields are invalid.");
+        problem.setTitle("Validation error");
+        problem.setProperty("code", "VALIDATION_ERROR");
+        problem.setProperty(
+                "errors",
+                ex.fields().stream()
+                        .map(field -> Map.of("field", field, "message", ex.getMessage()))
+                        .toList());
+        return problem;
+    }
+
     /** L7: a wallet stayed locked longer than the lock timeout; nothing changed, so retrying is safe. */
     @ExceptionHandler(PessimisticLockingFailureException.class)
     ResponseEntity<ProblemDetail> handleLockTimeout(PessimisticLockingFailureException ex) {

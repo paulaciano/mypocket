@@ -132,7 +132,7 @@ settles the withdrawal.
 
 | Method | Path | Description | Rules |
 |---|---|---|---|
-| GET | `/admin/wallets?ownerId={userId}` or `?accountNumber={number}` | Customer wallets, closed ones included, with their owner: all of a customer's, or the one with that account number. Exactly one of the two parameters. Open wallets first (ARS first), then closed ones, newest first. | W11 |
+| GET | `/admin/wallets?ownerId={userId}` or `?accountNumber={number}` | Customer wallets, closed ones included, with their owner: all of a customer's, or the one with that account number. Exactly one of the two parameters, or `400 VALIDATION_ERROR`. Open wallets first (ARS first), then closed ones, newest first. An unknown owner or account number gives an empty list. | W11 |
 | GET | `/admin/wallets/{walletId}/entries` | History of any customer wallet, closed ones included; same shape as the customer's. | W11, L6 |
 | PUT | `/admin/wallets/{walletId}/status` | Set the status to `ACTIVE`, `DEBIT_BLOCKED` or `FROZEN`. Body: `{ "status": "FROZEN", "reason": "…" }` (reason 1–200 characters). `200` with the wallet. A closed wallet answers `409 WALLET_CLOSED`. | W5, W7, W9, W13 |
 | POST | `/admin/wallets/{walletId}/replacement` | Open a replacement for a closed wallet. Body: `{ "reason": "…" }`. `201` with the new wallet. | W1, W12, W13 |
