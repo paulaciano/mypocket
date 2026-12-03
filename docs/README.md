@@ -30,19 +30,17 @@ flowchart LR
         K --> FD[fraud-detector]
         FD -->|FraudAlertTriggered| K
         K -->|restrict wallet| WC
-        PR[Prometheus + Grafana] -.->|scrape| WC
-        PR -.->|scrape| FD
+        PR[Prometheus + Grafana] -->|scrape| WC
+        PR -->|scrape| FD
     end
-    classDef planned stroke-dasharray: 5 5
-    class K,FD,PR planned
 ```
 
 - **wallet-core** owns all the money: users, wallets, ledger, cash-in, transfers, cash-out.
 - **fraud-detector** is a separate service with no database. It reads transfer events and asks for a
   wallet to be restricted. The two services share no code and no database and talk only through Kafka,
   so either can be replaced ([ADR-0002](adr/0002-services-communicate-only-through-kafka.md)).
-- Dashed boxes arrive in later phases: Kafka and events in 0.6.0, the fraud detector in 0.7.0, metrics
-  in 0.8.0 ([Roadmap](07-roadmap.md)).
+- **Prometheus + Grafana** collect technical and business metrics from both services.
+- The whole platform starts with `docker compose up`.
 
 Stack: Java 25, Spring Boot 4, PostgreSQL + Flyway, Kafka, Testcontainers, Docker Compose
 ([ADR-0001](adr/0001-technology-stack.md)). → [Architecture](02-architecture.md)
@@ -129,6 +127,7 @@ sequenceDiagram
     API->>DB: check status, balance and limit
     API->>DB: insert transaction + entries, update both balances
     API->>DB: store the response with the key
+    API->>DB: write TransferCompleted to the outbox
     API->>DB: COMMIT
     API-->>C: 201 Created
 ```
@@ -136,8 +135,9 @@ sequenceDiagram
 Locking in a fixed order means two opposite transfers between the same wallets never deadlock, and
 nothing can change a balance between the check and the update
 ([ADR-0004](adr/0004-pessimistic-locking-in-deterministic-order.md),
-[ADR-0005](adr/0005-idempotency-in-postgresql.md)). From 0.6.0 the same transaction also writes the
-`TransferCompleted` event to an outbox, published to Kafka afterwards ([ADR-0006](adr/0006-transactional-outbox.md)).
+[ADR-0005](adr/0005-idempotency-in-postgresql.md)). The event is written in the same transaction
+as the money, so it is published if and only if the transfer happened
+([ADR-0006](adr/0006-transactional-outbox.md)).
 
 ### A withdrawal, until it is settled
 
@@ -166,6 +166,30 @@ stateDiagram-v2
 
 Pending steps are stored with the withdrawal and survive a restart. Per-operation and daily limits
 apply per currency.
+
+## Events and fraud detection
+
+```mermaid
+sequenceDiagram
+    participant DB as wallet-core DB
+    participant R as Outbox relay
+    participant K as Kafka
+    participant F as fraud-detector
+    participant W as wallet-core
+    R->>DB: read unpublished events
+    R->>K: publish TransferCompleted
+    R->>DB: mark published
+    K->>F: TransferCompleted
+    Note over F: counts the sender's transfers<br/>in a 60-second window
+    F->>K: FraudAlertTriggered (more than 10)
+    K->>W: FraudAlertTriggered
+    Note over W: restricts the wallet:<br/>debits blocked
+```
+
+- Events are published at least once and in order per wallet; consumers ignore repeats by event id.
+- The detector keeps its windows in memory and raises one alert per wallet per window.
+- An alert only makes a wallet more restrictive. Lifting a restriction is always an administrator's
+  decision.
 
 ## Wallet lifecycle
 
