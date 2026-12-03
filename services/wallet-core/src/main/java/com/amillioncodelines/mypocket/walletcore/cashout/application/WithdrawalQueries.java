@@ -17,12 +17,16 @@ public class WithdrawalQueries {
         this.wallets = wallets;
     }
 
-    /** Only the owner of the wallet sees a withdrawal; anyone else is told it does not exist (S4, CO1). */
+    /**
+     * Only the owner of the wallet sees a withdrawal, and only while the wallet is open; anyone else is told it
+     * does not exist (S4, CO1, W10).
+     */
     @Transactional(readOnly = true)
     public WithdrawalView withdrawalOf(UUID userId, UUID withdrawalId) {
         var withdrawal = withdrawals
                 .findById(withdrawalId)
-                .filter(w -> wallets.findByIdAndOwnerId(w.walletId(), userId).isPresent())
+                .filter(w ->
+                        wallets.findOpenByIdAndOwnerId(w.walletId(), userId).isPresent())
                 .orElseThrow(WithdrawalNotFoundException::new);
         return WithdrawalView.of(withdrawal);
     }

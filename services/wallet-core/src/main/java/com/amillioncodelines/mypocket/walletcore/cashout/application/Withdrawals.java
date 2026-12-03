@@ -107,7 +107,7 @@ public class Withdrawals {
 
     /** Runs inside the idempotency transaction, so a rejection leaves nothing behind (I6). */
     private WithdrawalView withdraw(UUID userId, Command command) {
-        var walletId = wallets.findByIdAndOwnerId(command.walletId(), userId)
+        var walletId = wallets.findOpenByIdAndOwnerId(command.walletId(), userId)
                 .orElseThrow(WalletNotFoundException::new)
                 .id();
         var wallet = ledger.lockCustomerWallets(walletId).get(walletId);

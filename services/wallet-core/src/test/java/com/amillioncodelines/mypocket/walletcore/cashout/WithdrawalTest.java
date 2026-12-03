@@ -139,7 +139,8 @@ class WithdrawalTest {
     @Test
     @DisplayName("CO2, W3: only a wallet that can send money can request a withdrawal")
     void respectsWalletStatus() throws Exception {
-        for (var status : new String[] {"DEBIT_BLOCKED", "FROZEN", "CLOSED"}) {
+        // A closed wallet is not found at all (W10): ClosedWalletVisibilityTest.
+        for (var status : new String[] {"DEBIT_BLOCKED", "FROZEN"}) {
             var ana = register();
             fund(ars(ana), "10.00");
             setStatus(ars(ana), status);

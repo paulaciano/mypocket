@@ -137,7 +137,8 @@ class TransferTest {
     @Test
     @DisplayName("T3, W3: the source must be able to send and the destination able to receive")
     void respectsWalletStatus() throws Exception {
-        for (var status : new String[] {"DEBIT_BLOCKED", "FROZEN", "CLOSED"}) {
+        // A closed source wallet is not found at all (W10): ClosedWalletVisibilityTest.
+        for (var status : new String[] {"DEBIT_BLOCKED", "FROZEN"}) {
             var ana = register();
             var bruno = register();
             fund(ars(ana), "10.00");

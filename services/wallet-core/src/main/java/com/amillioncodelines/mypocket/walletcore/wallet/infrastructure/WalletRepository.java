@@ -28,6 +28,21 @@ public interface WalletRepository extends JpaRepository<Wallet, UUID> {
 
     Optional<Wallet> findByIdAndOwnerId(UUID id, UUID ownerId);
 
+    /** W10: what a customer sees of their own wallets; closed ones are only for administrators (W11). */
+    @Query("""
+            select w from Wallet w
+            where w.ownerId = :ownerId
+              and w.status <> com.amillioncodelines.mypocket.walletcore.wallet.domain.WalletStatus.CLOSED
+            order by w.currency""")
+    List<Wallet> findOpenByOwnerId(UUID ownerId);
+
+    @Query("""
+            select w from Wallet w
+            where w.id = :id
+              and w.ownerId = :ownerId
+              and w.status <> com.amillioncodelines.mypocket.walletcore.wallet.domain.WalletStatus.CLOSED""")
+    Optional<Wallet> findOpenByIdAndOwnerId(UUID id, UUID ownerId);
+
     Optional<Wallet> findByPurposeAndCurrency(SystemPurpose purpose, Currency currency);
 
     /**
