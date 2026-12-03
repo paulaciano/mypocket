@@ -105,7 +105,7 @@ The balance of a wallet is `sum(CREDIT) − sum(DEBIT)` of its entries.
 - **W10** A customer can only see and operate their own wallets that are not closed. Another customer's wallet, or one of their own that is closed, answers as if it did not exist; so do its history and the transfers and withdrawals seen through it. Two exceptions keep retries safe: closing an already closed wallet again succeeds without changing anything, and repeating a transfer or withdrawal with its `Idempotency-Key` returns the stored response (I3).
 - **W11** Only an administrator sees closed wallets and their history.
 - **W12** An administrator can open a replacement for a closed wallet, giving a reason: a new `ACTIVE` wallet of the same owner and currency, with a new id and a new account number (W2). It is possible only while the owner has no other open wallet in that currency (W1). A closed wallet is never reopened and its account number never names another wallet, so whoever knew it cannot send money to the replacement.
-- **W13** Every status change is recorded, and the records are never updated or deleted: an administrator's change with its reason, a customer closing a wallet, the opening of a replacement, and a restriction by a fraud alert, with the alert's rule and detail as its reason (`TRANSFER_RATE: 11 transfers in 60 s`). A change that leaves the status as it was is not recorded.
+- **W13** Every status change is recorded, and the records are never updated or deleted: an administrator's change with its reason, a customer closing a wallet, the opening of a replacement, and a restriction by a fraud alert, with the alert's rule and detail as its reason (`TRANSFER_RATE: 11 transfers in 60 s`), or only the rule if the detail does not follow the event contract. A change that leaves the status as it was is not recorded.
 - **W14** The reason of a status change has 1 to 200 characters, without control, formatting or line separator characters. It is internal: the customer sees only the status, and it is never logged.
 
 ### Ledger (L)
@@ -172,7 +172,7 @@ The balance of a wallet is `sum(CREDIT) − sum(DEBIT)` of its entries.
 - **E3** Events of the same wallet are published in the order they were committed.
 - **E4** Each fraud alert emits a `FraudAlertTriggered` event, with the requested status, the rule and a short detail, that wallet-core consumes to restrict the wallet (W6).
 - **E5** Money operations never wait for Kafka. While it is unavailable, events wait in the outbox and are published, in order, when it is back, also after a restart.
-- **E6** A fraud alert that cannot be applied (malformed, an unknown version, outside the contract, or naming a wallet that does not exist or is not a customer wallet) is logged with its event id and discarded; it changes nothing.
+- **E6** A fraud alert that cannot be applied (malformed, an unknown version, without a valid wallet id or requested status, or naming a wallet that does not exist or is not a customer wallet) is logged with its event id and discarded; it changes nothing.
 
 ### Rejected operations (R)
 - **R1** Every money operation rejected by a business rule (cash-ins with a valid signature, and customer transfers and withdrawals) is recorded with its type, the identifiers it named, the amount, the currency, the reason and the time. The record is kept even though the operation rolls back; if it cannot be written, the failure is logged and the caller still receives the original rejection.

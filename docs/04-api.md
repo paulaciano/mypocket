@@ -227,8 +227,9 @@ order inside a partition (E3).
   only the `version` they know (today `1`).
 - `rule` is 1 to 50 uppercase letters, digits or `_`; `detail` is 1 to 120 characters without control,
   formatting or line separator characters. wallet-core records them as the reason of the status
-  change (`TRANSFER_RATE: 11 transfers in 60 s`, W13). An alert outside this contract is logged and
-  discarded (E6).
+  change (`TRANSFER_RATE: 11 transfers in 60 s`, W13). A `detail` outside its format does not stop
+  the restriction: only the rule is recorded; a `rule` outside its format is recorded as
+  `UNKNOWN_RULE`. An alert without a valid `walletId` or `requestedStatus` is logged and discarded (E6).
 
 ```json
 {
