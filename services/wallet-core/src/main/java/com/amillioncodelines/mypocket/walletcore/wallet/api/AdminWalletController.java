@@ -37,7 +37,6 @@ class AdminWalletController {
         this.queries = queries;
     }
 
-    /** W11: exactly one of the two parameters. */
     @GetMapping
     List<AdminWalletResponse> find(
             @RequestParam(required = false) UUID ownerId,

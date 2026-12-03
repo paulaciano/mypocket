@@ -80,7 +80,7 @@ public class Wallet {
         balance = balance.subtract(amount);
     }
 
-    /** Callers hold the wallet row lock and enforce the status rules (W5, W9). */
+    /** Callers hold the row lock and enforce W5. */
     public void changeStatus(WalletStatus newStatus) {
         requireCustomer();
         if (status == WalletStatus.CLOSED) {

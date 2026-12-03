@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -202,6 +203,31 @@ class AdminWalletStatusTest {
         assertThatThrownBy(() -> jdbc.update("delete from wallet_status_changes where wallet_id = ?", wallet.id()))
                 .hasMessageContaining("append-only");
         assertThatThrownBy(() -> jdbc.execute("truncate wallet_status_changes")).hasMessageContaining("append-only");
+    }
+
+    @Test
+    @DisplayName(
+            "W14: a reason with control or invisible formatting characters is a bad request, also for a replacement")
+    void reasonWithControlCharactersIsRejected() throws Exception {
+        var ana = register();
+        var wallet = ars(ana);
+        for (var reason : new String[] {"bad\\u0000reason", "\\u200b", "line\\u2028break"}) {
+            setStatus(wallet.id(), "FROZEN", reason)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                    .andExpect(jsonPath("$.errors[0].field").value("reason"));
+        }
+        assertThat(statusOf(wallet.id())).isEqualTo("ACTIVE");
+
+        jdbc.update("update wallets set status = 'CLOSED' where id = ?", wallet.id());
+        mockMvc.perform(post("/api/v1/admin/wallets/{id}/replacement", wallet.id())
+                        .header(HttpHeaders.AUTHORIZATION, adminBearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"reason": "bad\\u0000reason"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("reason"));
     }
 
     private ResultActions setStatus(UUID walletId, String status, String reason) throws Exception {

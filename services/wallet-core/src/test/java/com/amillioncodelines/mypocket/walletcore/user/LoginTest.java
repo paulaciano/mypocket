@@ -105,7 +105,7 @@ class LoginTest {
     void acceptsValidToken() throws Exception {
         var token = tokenFor(UUID.randomUUID(), Instant.now(), jwtEncoder);
 
-        // No endpoint is mapped here yet: 404 instead of 401 shows the request got past authentication.
+        // Unmapped path: 404 instead of 401 shows the request got past authentication.
         mockMvc.perform(get("/api/v1/unmapped").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isNotFound());
     }

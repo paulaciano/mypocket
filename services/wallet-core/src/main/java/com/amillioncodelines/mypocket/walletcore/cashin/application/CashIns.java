@@ -24,7 +24,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Applies cash-ins notified by the payment provider (CI1–CI7). */
 @Service
 public class CashIns {
 

@@ -241,7 +241,6 @@ class ReplacementWalletTest {
                 .content("{\"reason\": \"%s\"}".formatted(reason)));
     }
 
-    // Closing through the API comes with its own rules (W8); here only the resulting status matters.
     private void closeDirectly(UUID walletId) {
         jdbc.update("update wallets set status = 'CLOSED' where id = ?", walletId);
     }

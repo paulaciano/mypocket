@@ -29,13 +29,14 @@ public class WalletStatusChanges {
         this.clock = clock;
     }
 
-    /** W5, W7, W9, W13: an administrator moves a wallet between ACTIVE, DEBIT_BLOCKED and FROZEN. */
+    /** W5, W7, W9, W13. */
     @Transactional
     public Wallet setByAdmin(UUID adminId, UUID walletId, WalletStatus status, String reason) {
         if (status == WalletStatus.CLOSED) {
             throw new IllegalArgumentException("Administrators do not close wallets");
         }
         // Locked like the ledger locks it, so the change waits for operations in flight on this wallet.
+        // First read of the wallet in this transaction, so the locked instance is current.
         var wallet = wallets.lockCustomerWallets(List.of(walletId)).stream()
                 .findFirst()
                 .orElseThrow(WalletNotFoundException::new);

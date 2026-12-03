@@ -17,7 +17,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Applies the provider's outcome of a withdrawal (CO6–CO9). */
 @Service
 public class Settlements {
 

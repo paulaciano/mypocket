@@ -12,8 +12,8 @@ development profile only, it is served at `/v3/api-docs`, with Swagger UI at `/s
   is expected is rejected as `MALFORMED_REQUEST`.
 - **Identifiers:** UUIDs.
 - **Timestamps:** ISO-8601 in UTC (`2026-11-20T15:04:05Z`).
-- **Idempotency:** `Idempotency-Key` header on money-moving customer operations (rules I1–I7). A repeated request gets the original status and body with the header `Idempotent-Replayed: true`.
-- **Pagination:** `?page=0&size=20` (`page` from 0, `size` from 1 to 100). Responses include
+- **Idempotency:** `Idempotency-Key` header on money-moving customer operations (rules I1–I7). A repeated request gets the original status and body with the header `Idempotent-Replayed: true`, even if the wallet was closed afterwards.
+- **Pagination:** `?page=0&size=20` (`page` from 0 to 1,000,000, `size` from 1 to 100). Responses include
   `content`, `page`, `size`, `totalElements` and `totalPages`.
 - **Errors:** [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) Problem Details
   (`application/problem+json`) with a stable `code` field:
@@ -29,7 +29,7 @@ development profile only, it is served at `/v3/api-docs`, with Swagger UI at `/s
 
 | Status | When |
 |---|---|
-| 400 | Invalid field, path or query parameter (`VALIDATION_ERROR`, with an `errors` list of `field` and `message`) or malformed body / unknown fields (`MALFORMED_REQUEST`), settlement whose body names another withdrawal than its path (`WITHDRAWAL_ID_MISMATCH`) |
+| 400 | Invalid field, path or query parameter (`VALIDATION_ERROR`, with an `errors` list of `field` and `message`) or malformed body / unknown fields / malformed path such as `//` or `..` (`MALFORMED_REQUEST`), settlement whose body names another withdrawal than its path (`WITHDRAWAL_ID_MISMATCH`) |
 | 401 | Missing or invalid token (`UNAUTHORIZED`), wrong login credentials (`INVALID_CREDENTIALS`), missing, invalid or expired webhook signature (`INVALID_SIGNATURE`) |
 | 403 | Authenticated but not allowed for the role: a customer calling an admin endpoint or an administrator calling a customer endpoint (`FORBIDDEN`) |
 | 404 | Resource does not exist, belongs to someone else or, for a customer, is seen through a closed wallet (W10), for example `WALLET_NOT_FOUND`, `TRANSFER_NOT_FOUND`, `WITHDRAWAL_NOT_FOUND` |
@@ -135,7 +135,7 @@ settles the withdrawal.
 | GET | `/admin/wallets?ownerId={userId}` or `?accountNumber={number}` | Customer wallets, closed ones included, with their owner: all of a customer's, or the one with that account number. Exactly one of the two parameters, or `400 VALIDATION_ERROR`. Open wallets first (ARS first), then closed ones, newest first. An unknown owner or account number gives an empty list. | W11 |
 | GET | `/admin/wallets/{walletId}/entries` | History of any customer wallet, closed ones included; same shape as the customer's. | W11, L6 |
 | PUT | `/admin/wallets/{walletId}/status` | Set the status to `ACTIVE`, `DEBIT_BLOCKED` or `FROZEN`. Body: `{ "status": "FROZEN", "reason": "…" }` (reason 1–200 characters). `200` with the wallet. A closed wallet answers `409 WALLET_CLOSED`. | W5, W7, W9, W13 |
-| POST | `/admin/wallets/{walletId}/replacement` | Open a replacement for a closed wallet. Body: `{ "reason": "…" }`. `201` with the new wallet. | W1, W12, W13 |
+| POST | `/admin/wallets/{walletId}/replacement` | Open a replacement for a closed wallet. Body: `{ "reason": "…" }` (1–200 characters). `201` with the new wallet. | W1, W12, W13 |
 
 System wallets are not customer wallets: every administrator endpoint answers `404 WALLET_NOT_FOUND`
 for them.

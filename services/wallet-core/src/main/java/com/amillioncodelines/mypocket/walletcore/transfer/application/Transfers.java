@@ -25,7 +25,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-/** Sends money between two customers' wallets (T1–T8), once per idempotency key (I1–I7). */
 @Service
 public class Transfers {
 
@@ -79,6 +78,7 @@ public class Transfers {
                     command.sourceWalletId(),
                     command.destinationAccountNumber(),
                     command.amount(),
+                    // Closed wallets included: the record keeps the currency of whatever wallet was named.
                     wallets.findByIdAndOwnerId(command.sourceWalletId(), userId)
                             .map(wallet -> wallet.currency())
                             .orElse(null),

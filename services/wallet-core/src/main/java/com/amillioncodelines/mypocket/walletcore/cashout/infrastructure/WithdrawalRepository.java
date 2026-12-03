@@ -18,7 +18,6 @@ public interface WithdrawalRepository extends JpaRepository<Withdrawal, UUID> {
     @Query("select w from Withdrawal w where w.id = :id")
     Optional<Withdrawal> lockById(UUID id);
 
-    /** W8: a wallet with withdrawals in progress cannot be closed. */
     @Query("""
             select count(w) > 0 from Withdrawal w
             where w.walletId = :walletId

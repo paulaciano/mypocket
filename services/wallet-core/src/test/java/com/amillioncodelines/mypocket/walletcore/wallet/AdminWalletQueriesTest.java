@@ -157,6 +157,48 @@ class AdminWalletQueriesTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    @DisplayName("L6: a page beyond 1,000,000 is a bad request, in the customer and the administrator history")
+    void pageBeyondTheLimitIsRejected() throws Exception {
+        var ana = register();
+        mockMvc.perform(get("/api/v1/admin/wallets/{id}/entries", ars(ana).id())
+                        .param("page", "2147483647")
+                        .header(HttpHeaders.AUTHORIZATION, adminBearer()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        mockMvc.perform(get("/api/v1/wallets/{id}/entries", ars(ana).id())
+                        .param("page", "1000001")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ana)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        mockMvc.perform(get("/api/v1/wallets/{id}/entries", ars(ana).id())
+                        .param("page", "1000000")
+                        .param("size", "100")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ana)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("W12: a replacement's createdAt is the same in its creation response and in later queries")
+    void replacementCreatedAtIsStable() throws Exception {
+        var ana = register();
+        closeDirectly(ars(ana).id());
+        var created = mockMvc.perform(post("/api/v1/admin/wallets/{id}/replacement", ars(ana).id())
+                        .header(HttpHeaders.AUTHORIZATION, adminBearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\": \"Customer asked for it\"}"))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String createdAt = JsonPath.read(created, "$.createdAt");
+
+        find("accountNumber", JsonPath.read(created, "$.accountNumber"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].createdAt").value(createdAt));
+    }
+
     private ResultActions find(String parameter, String value) throws Exception {
         return mockMvc.perform(
                 get("/api/v1/admin/wallets").param(parameter, value).header(HttpHeaders.AUTHORIZATION, adminBearer()));
@@ -174,7 +216,6 @@ class AdminWalletQueriesTest {
         return UUID.fromString(JsonPath.read(body, "$.id"));
     }
 
-    // Closing through the API comes with its own rules (W8); here only the resulting status matters.
     private void closeDirectly(UUID walletId) {
         jdbc.update("update wallets set status = 'CLOSED' where id = ?", walletId);
     }

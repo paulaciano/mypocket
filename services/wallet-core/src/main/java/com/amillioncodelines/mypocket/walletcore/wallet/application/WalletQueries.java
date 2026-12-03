@@ -41,19 +41,18 @@ public class WalletQueries {
         return wallets.findOpenByIdAndOwnerId(walletId, ownerId).orElseThrow(WalletNotFoundException::new);
     }
 
-    /** W11: a customer's wallets as an administrator sees them, closed ones included. */
     @Transactional(readOnly = true)
     public List<Wallet> customerWalletsOf(UUID ownerId) {
         return wallets.findByOwnerId(ownerId).stream().sorted(OPEN_FIRST).toList();
     }
 
-    /** W11: the customer wallet with this account number, closed or not; system wallets have none. */
+    // System wallets have no account number.
     @Transactional(readOnly = true)
     public List<Wallet> customerWalletsByAccountNumber(String accountNumber) {
         return wallets.findByAccountNumber(accountNumber).stream().toList();
     }
 
-    /** W11: any customer wallet, closed ones included; a system wallet answers as missing. */
+    /** W11: closed ones included; a system wallet answers 404. */
     @Transactional(readOnly = true)
     public Wallet customerWallet(UUID walletId) {
         return wallets.findById(walletId).filter(Wallet::isCustomer).orElseThrow(WalletNotFoundException::new);

@@ -20,14 +20,14 @@ public class WalletHistory {
         this.entries = entries;
     }
 
-    /** L6, W10: only the owner sees a wallet's history; another customer's wallet answers as missing. */
+    /** L6, W10: only through an open wallet of the caller. */
     @Transactional(readOnly = true)
     public Page<HistoryRow> of(UUID ownerId, UUID walletId, int page, int size) {
         var wallet = walletQueries.walletOf(ownerId, walletId);
         return entries.history(wallet.id(), PageRequest.of(page, size));
     }
 
-    /** W11, L6: an administrator sees the history of any customer wallet, closed ones included. */
+    /** W11: closed wallets included. */
     @Transactional(readOnly = true)
     public Page<HistoryRow> ofCustomerWallet(UUID walletId, int page, int size) {
         var wallet = walletQueries.customerWallet(walletId);

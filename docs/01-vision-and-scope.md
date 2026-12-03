@@ -46,7 +46,7 @@ A wallet is `ACTIVE`, `DEBIT_BLOCKED`, `FROZEN` or `CLOSED`.
 - A closed wallet is never reopened, and its account number is never used again. An administrator can
   give the customer a **replacement**: a new wallet in the same currency, with a new account number, so
   nobody who knew the old number can send money to it.
-- Every status change is recorded with who made it and why. The reason is internal: customers see only
+- Every status change is recorded with who made it and, for an administrator, why. The reason is internal: customers see only
   the status.
 
 ### Cash-in (funding)

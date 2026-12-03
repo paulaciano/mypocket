@@ -20,10 +20,7 @@ public class TransferQueries {
         this.wallets = wallets;
     }
 
-    /**
-     * Only the sender and the recipient see a transfer, each through their wallet while it is open; anyone else is
-     * told it does not exist (S4, W10).
-     */
+    /** S4, W10: only through an open wallet of the caller; anyone else gets 404. */
     @Transactional(readOnly = true)
     public TransferView transferOf(UUID userId, UUID transferId) {
         var posted = ledger.find(TransactionType.TRANSFER, transferId).orElseThrow(TransferNotFoundException::new);

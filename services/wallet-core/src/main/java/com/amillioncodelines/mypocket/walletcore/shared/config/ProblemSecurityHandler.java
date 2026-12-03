@@ -10,10 +10,14 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.firewall.RequestRejectedException;
+import org.springframework.security.web.firewall.RequestRejectedHandler;
 
-/** Answers security failures (401 and 403) with the same Problem Details shape as the rest of the API. */
-class ProblemSecurityHandler implements AuthenticationEntryPoint, AccessDeniedHandler {
+/** Answers security failures with the same Problem Details shape as the rest of the API. */
+class ProblemSecurityHandler implements AuthenticationEntryPoint, AccessDeniedHandler, RequestRejectedHandler {
 
+    private static final String MALFORMED = """
+            {"title":"Malformed request","status":400,"detail":"The request path is malformed.","code":"MALFORMED_REQUEST"}""";
     private static final String UNAUTHORIZED = """
             {"title":"Unauthorized","status":401,"detail":"Authentication is required.","code":"UNAUTHORIZED"}""";
     private static final String FORBIDDEN = """
@@ -31,6 +35,13 @@ class ProblemSecurityHandler implements AuthenticationEntryPoint, AccessDeniedHa
             HttpServletRequest request, HttpServletResponse response, AccessDeniedException accessDeniedException)
             throws IOException {
         write(response, HttpStatus.FORBIDDEN, FORBIDDEN);
+    }
+
+    /** The firewall rejects paths such as {@code //}, {@code ..} or an encoded slash before any other filter. */
+    @Override
+    public void handle(HttpServletRequest request, HttpServletResponse response, RequestRejectedException rejection)
+            throws IOException {
+        write(response, HttpStatus.BAD_REQUEST, MALFORMED);
     }
 
     private static void write(HttpServletResponse response, HttpStatus status, String body) throws IOException {

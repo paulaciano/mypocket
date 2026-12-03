@@ -216,7 +216,7 @@ stateDiagram-v2
 - Closing is final: the wallet disappears for the customer and only an administrator sees it.
 - Its account number is never reused. An administrator can open a **replacement**: a new wallet in the
   same currency with a new number, so whoever knew the old one cannot send money to it.
-- Every status change is recorded with who made it and why. The reason is internal.
+- Every status change is recorded with who made it and, for an administrator, why. The reason is internal.
 
 ## Security in short
 

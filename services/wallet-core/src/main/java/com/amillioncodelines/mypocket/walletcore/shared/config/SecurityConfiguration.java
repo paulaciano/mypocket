@@ -12,6 +12,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.firewall.RequestRejectedHandler;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -63,6 +64,11 @@ class SecurityConfiguration {
     private static BearerTokenResolver ignoringPublicEndpoints() {
         var resolver = new DefaultBearerTokenResolver();
         return request -> PUBLIC_ENDPOINTS.matches(request) ? null : resolver.resolve(request);
+    }
+
+    @Bean
+    RequestRejectedHandler requestRejectedHandler() {
+        return new ProblemSecurityHandler();
     }
 
     @Bean

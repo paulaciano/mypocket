@@ -38,6 +38,7 @@ public class WalletReplacement {
     @Transactional
     public Wallet replace(UUID adminId, UUID closedWalletId, String reason) {
         // Locked, so two replacements of the same wallet run one after the other and the second sees the first.
+        // First read of the wallet in this transaction, so the locked instance is current.
         var closed = wallets.lockCustomerWallets(List.of(closedWalletId)).stream()
                 .findFirst()
                 .orElseThrow(WalletNotFoundException::new);

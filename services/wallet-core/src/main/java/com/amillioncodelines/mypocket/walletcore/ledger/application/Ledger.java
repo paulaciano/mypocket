@@ -44,12 +44,7 @@ public class Ledger {
         this.clock = clock;
     }
 
-    /**
-     * Moves money from one wallet to another as one balanced transaction (L1): a debit on {@code fromWalletId}
-     * and a credit on {@code toWalletId}. Wallet status rules belong to the caller; the ledger only guarantees
-     * that money is neither lost nor created and that customer balances never go negative (L4). Must run inside
-     * the caller's transaction.
-     */
+    /** L1, L4: status rules belong to the caller. */
     @Transactional(propagation = Propagation.MANDATORY)
     public LedgerTransaction move(
             TransactionType type, Money money, String externalReference, UUID fromWalletId, UUID toWalletId) {
@@ -93,11 +88,7 @@ public class Ledger {
         return transaction;
     }
 
-    /**
-     * Locks the customer wallets among {@code walletIds} in ascending id order (ADR-0004) and returns them with
-     * their current state, so callers can check status and balance before moving money. System wallets are not
-     * locked and not returned.
-     */
+    /** ADR-0004 order. System wallets are neither locked nor returned. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Map<UUID, Wallet> lockCustomerWallets(UUID... walletIds) {
         var locked = new HashMap<UUID, Wallet>();
@@ -109,7 +100,6 @@ public class Ledger {
         return locked;
     }
 
-    /** A transaction already posted with this external reference, with the wallet it credited. */
     @Transactional(readOnly = true)
     public Optional<Posted> findByReference(TransactionType type, String externalReference) {
         return transactions
@@ -122,7 +112,6 @@ public class Ledger {
         return transactions.findByIdAndType(transactionId, type).map(this::posted);
     }
 
-    /** A posted transaction with the wallets it moved money between. */
     public record Posted(LedgerTransaction transaction, UUID debitedWalletId, UUID creditedWalletId) {}
 
     private Posted posted(LedgerTransaction transaction) {

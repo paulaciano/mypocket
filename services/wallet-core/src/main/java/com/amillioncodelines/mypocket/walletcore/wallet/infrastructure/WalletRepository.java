@@ -19,7 +19,7 @@ public interface WalletRepository extends JpaRepository<Wallet, UUID> {
     @Query("select w.id from Wallet w where w.accountNumber = :accountNumber")
     Optional<UUID> findIdByAccountNumber(String accountNumber);
 
-    /** Locks the customer wallet with this account number, so its status and balance are current. */
+    /** Returns the instance already loaded in this transaction, if any: refresh it then. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select w from Wallet w where w.accountNumber = :accountNumber")
     Optional<Wallet> lockByAccountNumber(String accountNumber);
@@ -47,7 +47,6 @@ public interface WalletRepository extends JpaRepository<Wallet, UUID> {
               and w.status <> com.amillioncodelines.mypocket.walletcore.wallet.domain.WalletStatus.CLOSED""")
     Optional<Wallet> findOpenByIdAndOwnerId(UUID id, UUID ownerId);
 
-    /** W1: whether the customer already has a wallet in this currency that is not closed. */
     @Query("""
             select count(w) > 0 from Wallet w
             where w.ownerId = :ownerId
