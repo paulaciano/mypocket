@@ -4,6 +4,46 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-03
+
+### Added
+
+- Administrator status changes `PUT /api/v1/admin/wallets/{walletId}/status` between `ACTIVE`,
+  `DEBIT_BLOCKED` and `FROZEN`, in any direction, with a required reason of 1 to 200 characters.
+  Setting the current status changes nothing; a closed wallet answers `409 WALLET_CLOSED`.
+- Customers close their own wallets with `POST /api/v1/wallets/{walletId}/close`, answering `204`
+  (also when it was already closed). The wallet must be `ACTIVE`, with zero balance and no pending
+  withdrawals; otherwise `422` with `WALLET_NOT_ACTIVE`, `BALANCE_NOT_ZERO` or `PENDING_WITHDRAWALS`.
+  `CLOSED` is final.
+- Replacement wallets `POST /api/v1/admin/wallets/{walletId}/replacement`: an administrator opens a
+  new `ACTIVE` wallet, with a new id and account number, for the owner and currency of a closed one.
+  `409 WALLET_NOT_CLOSED` if the wallet is not closed, `409 WALLET_ALREADY_OPEN` if the owner already
+  has an open wallet in that currency.
+- Administrator queries: `GET /api/v1/admin/wallets?ownerId=` or `?accountNumber=` (closed wallets
+  included, with their owner) and `GET /api/v1/admin/wallets/{walletId}/entries`.
+- An append-only history of every status change: who made it, the previous and new status, and the
+  administrator's reason, which is internal and never logged.
+- A one-page overview of the platform with diagrams in the documentation.
+
+### Changed
+
+- A customer has at most one open wallet per currency, instead of one wallet per currency: closed
+  wallets keep their account number, which is never reused.
+- A closed wallet disappears for its customer: it is no longer listed, and the wallet, its history,
+  and the transfers and withdrawals seen through it answer `404`.
+- `page` in paginated requests goes up to 1,000,000; larger values answer `400` instead of `500`.
+
+### Fixed
+
+- Paths rejected by the request firewall (such as `//` or `..`) now answer Problem Details with
+  `MALFORMED_REQUEST`.
+
+### Security
+
+- Closing a wallet and changing its status wait for the operations in flight on it, so a wallet cannot
+  be closed while money is arriving.
+- The status change reason rejects control and formatting characters.
+
 ## [0.4.0] - 2026-12-02
 
 ### Added

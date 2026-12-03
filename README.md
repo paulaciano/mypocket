@@ -3,7 +3,7 @@
 Backend core of a digital wallet: multi-currency wallets, cash-in, instant P2P transfers and
 withdrawals, on an immutable double-entry ledger, with real-time fraud detection through Kafka events.
 
-> **Status:** `0.4.0`: users, wallets, double-entry ledger, signed cash-ins, idempotent P2P transfers and withdrawals with limits, payout retries and confirmed cancellation. Next: wallet lifecycle. See the
+> **Status:** `0.5.0`: users, wallets, double-entry ledger, signed cash-ins, idempotent P2P transfers, withdrawals with limits, payout retries and confirmed cancellation, and the wallet lifecycle (restrictions, closing, replacement wallets). Next: events through Kafka. See the
 > [documentation](docs/README.md), the [roadmap](docs/07-roadmap.md) and the [changelog](CHANGELOG.md).
 
 ## Requirements
