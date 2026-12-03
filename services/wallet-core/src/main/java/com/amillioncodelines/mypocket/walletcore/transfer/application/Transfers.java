@@ -1,5 +1,7 @@
 package com.amillioncodelines.mypocket.walletcore.transfer.application;
 
+import com.amillioncodelines.mypocket.walletcore.events.application.Outbox;
+import com.amillioncodelines.mypocket.walletcore.events.application.TransferCompleted;
 import com.amillioncodelines.mypocket.walletcore.idempotency.application.Idempotency;
 import com.amillioncodelines.mypocket.walletcore.idempotency.application.IdempotencyKeyReusedException;
 import com.amillioncodelines.mypocket.walletcore.idempotency.application.IdempotentOperation;
@@ -39,18 +41,21 @@ public class Transfers {
     private final WalletRepository wallets;
     private final OperationLimits limits;
     private final RejectedOperations rejectedOperations;
+    private final Outbox outbox;
 
     Transfers(
             Idempotency idempotency,
             Ledger ledger,
             WalletRepository wallets,
             OperationLimits limits,
-            RejectedOperations rejectedOperations) {
+            RejectedOperations rejectedOperations,
+            Outbox outbox) {
         this.idempotency = idempotency;
         this.ledger = ledger;
         this.wallets = wallets;
         this.limits = limits;
         this.rejectedOperations = rejectedOperations;
+        this.outbox = outbox;
     }
 
     public Idempotency.Response send(UUID userId, String idempotencyKey, Command command) {
@@ -120,6 +125,14 @@ public class Transfers {
         }
         var transaction = ledger.move(
                 TransactionType.TRANSFER, money, null, command.description(), source.id(), destination.id());
+        outbox.transferCompleted(
+                new TransferCompleted(
+                        transaction.id(),
+                        source.id(),
+                        destination.id(),
+                        money.currency(),
+                        money.amount().toPlainString()),
+                transaction.createdAt());
         return view(
                 transaction.id(),
                 source.accountNumber(),
