@@ -19,6 +19,14 @@ public class SwitchableEventPublisher implements EventPublisher {
     }
 
     @Override
+    public void ensureTopics() {
+        if (failing) {
+            throw new IllegalStateException("Kafka unreachable (test)");
+        }
+        kafka.ensureTopics();
+    }
+
+    @Override
     public void publish(String topic, UUID key, String message) {
         if (failing) {
             throw new IllegalStateException("Kafka unreachable (test)");

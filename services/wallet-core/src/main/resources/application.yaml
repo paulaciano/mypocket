@@ -39,6 +39,13 @@ spring:
         max.block.ms: 5000
         request.timeout.ms: 5000
         delivery.timeout.ms: 10000
+    consumer:
+      group-id: wallet-core
+      # Alerts sent before wallet-core first joined the group are not skipped.
+      auto-offset-reset: earliest
+    listener:
+      # E2, E4: the offset of an alert is committed once its transaction committed.
+      ack-mode: record
 
 # The API description and Swagger UI are switched on only by the development profile (S13).
 springdoc:
@@ -77,6 +84,7 @@ mypocket:
     settlement-deadline: 24h
     cancellation-recheck: 15m
   # E5, ADR-0006: retries of the event relay while Kafka is unavailable or another pass holds the lock.
+  # initial-delay and max-delay also pace the retries of a fraud alert that cannot be processed yet.
   events:
     relay:
       initial-delay: 1s

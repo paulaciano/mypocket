@@ -209,14 +209,33 @@ scripts/provider.sh settle <withdrawal-id> FAILED           # money back to the 
   returns to the wallet.
 - `MYPOCKET_URL` and `MYPOCKET_PROVIDER_WEBHOOK_SECRET` override the target and the secret.
 
-### 6. Stop and start from scratch
+### 6. Send a fraud alert by hand
+
+Until the fraud detector arrives, you can play its part: publish a `FraudAlertTriggered` event to the
+`fraud.alerts` topic with the Kafka console producer. This one freezes Ana's wallet (it uses
+`$ANA_WALLET` from step 3):
+
+```bash
+echo '{"eventId": "'$(uuidgen)'", "type": "FraudAlertTriggered", "version": 1, "occurredAt": "2026-12-04T12:00:00Z", "payload": {"walletId": "'$ANA_WALLET'", "requestedStatus": "FROZEN", "rule": "MANUAL_TEST", "detail": "sent by hand"}}' \
+  | docker compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic fraud.alerts
+
+curl -s "localhost:8080/api/v1/admin/wallets?accountNumber=$ANA_ACCOUNT" -H "Authorization: Bearer $ADMIN" | jq '.[0].status'
+```
+
+- An alert only makes a wallet more restrictive (`ACTIVE` < `DEBIT_BLOCKED` < `FROZEN`) and has no
+  effect on a closed one. Only an administrator lifts a restriction.
+- Sending the same message again changes nothing, even after an administrator lifted the restriction:
+  alerts are recognised by their `eventId`.
+- An alert that does not follow the [event contract](docs/04-api.md) is logged and discarded.
+
+### 7. Stop and start from scratch
 
 - **Stop:** `Ctrl+C` in the terminal where the platform runs, or `docker compose stop`. The data is
   kept for the next time.
 - **Start from scratch:** `docker compose down -v` deletes the local database. On the next start, only
   the administrator exists.
 
-### 7. Run the tests
+### 8. Run the tests
 
 ```bash
 ./mvnw verify
@@ -226,7 +245,7 @@ It runs the format check and all the unit and integration tests. Integration tes
 PostgreSQL through [Testcontainers](https://testcontainers.com/), so **Docker must be running**. To
 format the code: `./mvnw -pl services/wallet-core spotless:apply`.
 
-### 8. Run the service from the sources
+### 9. Run the service from the sources
 
 To change the code, run PostgreSQL in Docker and wallet-core with the Maven wrapper (development
 profile, same credentials and URLs as above):

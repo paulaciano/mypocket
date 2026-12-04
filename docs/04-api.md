@@ -226,6 +226,9 @@ order inside a partition (E3).
   even while Kafka is down (E5).
 - Consumers ignore unknown fields, so a producer can add fields without breaking them, and accept
   only the `version` they know (today `1`).
+- wallet-core reads `fraud.alerts` as the consumer group `wallet-core` and commits an alert's offset
+  only after the alert's transaction commits. An alert it cannot process yet (for example, while its
+  database is down) is retried with the relay's backoff and never skipped.
 - `rule` is 1 to 50 uppercase letters, digits or `_`; `detail` is 1 to 120 characters without control,
   formatting or line separator characters. wallet-core records them as the reason of the status
   change (`TRANSFER_RATE: 11 transfers in 60 s`, W13). A `detail` outside its format does not stop

@@ -218,14 +218,33 @@ scripts/provider.sh settle <withdrawal-id> FAILED           # el dinero vuelve a
   vuelve a la billetera.
 - `MYPOCKET_URL` y `MYPOCKET_PROVIDER_WEBHOOK_SECRET` cambian el destino y el secreto.
 
-### 6. Detener y empezar de cero
+### 6. Enviar una alerta de fraude a mano
+
+Hasta que llegue el detector de fraude, podés hacer su parte: publicar un evento
+`FraudAlertTriggered` en el tópico `fraud.alerts` con el productor de consola de Kafka. Este congela
+la billetera de Ana (usa `$ANA_WALLET` del paso 3):
+
+```bash
+echo '{"eventId": "'$(uuidgen)'", "type": "FraudAlertTriggered", "version": 1, "occurredAt": "2026-12-04T12:00:00Z", "payload": {"walletId": "'$ANA_WALLET'", "requestedStatus": "FROZEN", "rule": "MANUAL_TEST", "detail": "sent by hand"}}' \
+  | docker compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic fraud.alerts
+
+curl -s "localhost:8080/api/v1/admin/wallets?accountNumber=$ANA_ACCOUNT" -H "Authorization: Bearer $ADMIN" | jq '.[0].status'
+```
+
+- Una alerta solo vuelve más restrictiva una billetera (`ACTIVE` < `DEBIT_BLOCKED` < `FROZEN`) y no
+  afecta a una cerrada. Solo un administrador levanta una restricción.
+- Enviar el mismo mensaje otra vez no cambia nada, aunque un administrador haya levantado la
+  restricción: las alertas se reconocen por su `eventId`.
+- Una alerta que no cumple el [contrato de eventos](docs/04-api.md) se registra en el log y se descarta.
+
+### 7. Detener y empezar de cero
 
 - **Detener:** `Ctrl+C` en la terminal donde corre la plataforma, o `docker compose stop`. Los datos
   se conservan para la próxima vez.
 - **Empezar de cero:** `docker compose down -v` borra la base de datos local. Al volver a levantar,
   solo existe el administrador.
 
-### 7. Correr los tests
+### 8. Correr los tests
 
 ```bash
 ./mvnw verify
@@ -235,7 +254,7 @@ Ejecuta el control de formato y todos los tests unitarios y de integración. Los
 usan un PostgreSQL real mediante [Testcontainers](https://testcontainers.com/), así que **Docker tiene
 que estar en ejecución**. Para formatear el código: `./mvnw -pl services/wallet-core spotless:apply`.
 
-### 8. Levantar el servicio desde el código
+### 9. Levantar el servicio desde el código
 
 Para modificar el código, levantá PostgreSQL en Docker y wallet-core con el wrapper de Maven (perfil
 de desarrollo, mismas credenciales y URLs que arriba):
