@@ -251,12 +251,12 @@ curl -s "localhost:8080/api/v1/admin/wallets?accountNumber=$ANA_ACCOUNT" -H "Aut
 ```
 
 Ejecuta el control de formato y todos los tests unitarios y de integración. Los tests de integración
-usan un PostgreSQL real mediante [Testcontainers](https://testcontainers.com/), así que **Docker tiene
+usan PostgreSQL y Kafka reales mediante [Testcontainers](https://testcontainers.com/), así que **Docker tiene
 que estar en ejecución**. Para formatear el código: `./mvnw -pl services/wallet-core spotless:apply`.
 
 ### 9. Levantar el servicio desde el código
 
-Para modificar el código, levantá PostgreSQL en Docker y wallet-core con el wrapper de Maven (perfil
+Para modificar el código, levantá PostgreSQL y Kafka en Docker y wallet-core con el wrapper de Maven (perfil
 de desarrollo, mismas credenciales y URLs que arriba):
 
 ```bash

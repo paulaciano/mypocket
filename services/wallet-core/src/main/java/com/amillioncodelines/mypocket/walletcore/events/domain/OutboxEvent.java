@@ -19,6 +19,10 @@ public class OutboxEvent {
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;
 
+    /** Assigned by the database on insert; the relay publishes in this order (E3). */
+    @Column(insertable = false, updatable = false)
+    private Long seq;
+
     @Column(nullable = false)
     private String type;
 

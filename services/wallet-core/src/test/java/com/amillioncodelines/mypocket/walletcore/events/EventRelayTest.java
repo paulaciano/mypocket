@@ -99,9 +99,7 @@ class EventRelayTest {
                 .containsExactly("1.00", "2.00", "3.00");
         var first = json.readTree(records.getFirst().value());
         var outboxId = jdbc.queryForObject(
-                "select id from outbox_events where aggregate_key = ? order by created_at, id limit 1",
-                UUID.class,
-                ars(ana).id());
+                "select id from outbox_events where aggregate_key = ? order by seq limit 1", UUID.class, ars(ana).id());
         assertThat(first.get("eventId").asString()).isEqualTo(outboxId.toString());
         assertThat(first.get("type").asString()).isEqualTo("TransferCompleted");
         assertThat(first.get("version").asInt()).isEqualTo(1);
@@ -132,6 +130,28 @@ class EventRelayTest {
     }
 
     @Test
+    @DisplayName("E3: the order of a wallet's events does not depend on the clock of the instance that wrote them")
+    void orderDoesNotDependOnClocks() throws Exception {
+        var ana = register();
+        var bruno = register();
+        fund(ars(ana), "10.00");
+        publisher.failing(true);
+
+        transfer(ana, ars(bruno), "1.00");
+        // The first transfer was handled by an instance whose clock runs 1 s ahead of the next one's.
+        jdbc.update(
+                "update outbox_events set created_at = created_at + interval '1 second' where aggregate_key = ?",
+                ars(ana).id());
+        transfer(ana, ars(bruno), "2.00");
+
+        publisher.failing(false);
+        var records = await().atMost(WAIT).until(() -> publishedFor(ars(ana)), found -> found.size() == 2);
+        assertThat(records)
+                .extracting(record -> payload(record).get("amount").asString())
+                .containsExactly("1.00", "2.00");
+    }
+
+    @Test
     @DisplayName("E3: one relay pass at a time; an event committed while another pass holds the lock goes out after it")
     void onePassAtATime() throws Exception {
         var ana = register();
@@ -142,12 +162,14 @@ class EventRelayTest {
             try (var lock = connection.createStatement()) {
                 lock.execute("select pg_advisory_lock(" + EventRelay.RELAY_LOCK + ")");
             }
-            transfer(ana, ars(bruno), "1.00");
-            Thread.sleep(1_000);
-            assertThat(pendingOf(ars(ana))).isEqualTo(1);
-
-            try (var unlock = connection.createStatement()) {
-                unlock.execute("select pg_advisory_unlock(" + EventRelay.RELAY_LOCK + ")");
+            try {
+                transfer(ana, ars(bruno), "1.00");
+                Thread.sleep(1_000);
+                assertThat(pendingOf(ars(ana))).isEqualTo(1);
+            } finally {
+                try (var unlock = connection.createStatement()) {
+                    unlock.execute("select pg_advisory_unlock(" + EventRelay.RELAY_LOCK + ")");
+                }
             }
         }
         await().atMost(WAIT).until(() -> pendingOf(ars(ana)) == 0);

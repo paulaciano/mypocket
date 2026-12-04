@@ -73,16 +73,27 @@ public class FraudAlerts {
         }
         var problem = problem(envelope);
         if (problem != null) {
-            log.warn("Fraud alert {} discarded: {}", eventId, problem);
+            discard(eventId, problem);
             return;
         }
         var payload = envelope.get("payload");
-        apply(new Alert(
-                eventId,
-                uuid(payload.get("walletId")),
-                WalletStatus.valueOf(text(payload.get("requestedStatus"))),
-                rule(payload.get("rule")),
-                reason(payload.get("rule"), payload.get("detail"))));
+        var walletId = uuid(payload.get("walletId"));
+        if (walletId == null) {
+            discard(eventId, "no valid walletId");
+            return;
+        }
+        var requested = text(payload.get("requestedStatus"));
+        // Set.of(...).contains(null) throws.
+        if (requested == null || !REQUESTABLE.contains(requested)) {
+            discard(eventId, "no valid requestedStatus");
+            return;
+        }
+        var rule = rule(payload.get("rule"));
+        apply(new Alert(eventId, walletId, WalletStatus.valueOf(requested), rule, reason(rule, payload.get("detail"))));
+    }
+
+    private static void discard(UUID eventId, String problem) {
+        log.warn("Fraud alert {} discarded: {}", eventId, problem);
     }
 
     private void apply(Alert alert) {
@@ -110,7 +121,7 @@ public class FraudAlerts {
         });
     }
 
-    /** E6: what makes the alert impossible to apply, or {@code null}. */
+    /** E6: what makes the envelope impossible to apply, or {@code null}. */
     private static String problem(JsonNode envelope) {
         if (!TYPE.equals(text(envelope.get("type")))) {
             return "not a " + TYPE;
@@ -120,18 +131,7 @@ public class FraudAlerts {
             return "unknown version";
         }
         var payload = envelope.get("payload");
-        if (payload == null || !payload.isObject()) {
-            return "no payload";
-        }
-        if (uuid(payload.get("walletId")) == null) {
-            return "no valid walletId";
-        }
-        var requested = text(payload.get("requestedStatus"));
-        // Set.of(...).contains(null) throws.
-        if (requested == null || !REQUESTABLE.contains(requested)) {
-            return "no valid requestedStatus";
-        }
-        return null;
+        return payload == null || !payload.isObject() ? "no payload" : null;
     }
 
     private static String rule(JsonNode node) {
@@ -140,14 +140,13 @@ public class FraudAlerts {
     }
 
     /** W13: "rule: detail", or only the rule if the detail does not follow the contract. */
-    private static String reason(JsonNode rule, JsonNode detail) {
-        var reason = rule(rule);
+    private static String reason(String rule, JsonNode detail) {
         var text = text(detail);
         return text != null
                         && text.codePointCount(0, text.length()) <= DETAIL_MAX_LENGTH
                         && DETAIL.matcher(text).matches()
-                ? reason + ": " + text
-                : reason;
+                ? rule + ": " + text
+                : rule;
     }
 
     private static UUID uuid(JsonNode node) {

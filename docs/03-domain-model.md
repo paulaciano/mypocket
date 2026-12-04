@@ -106,7 +106,7 @@ The balance of a wallet is `sum(CREDIT) − sum(DEBIT)` of its entries.
 - **W11** Only an administrator sees closed wallets and their history.
 - **W12** An administrator can open a replacement for a closed wallet, giving a reason: a new `ACTIVE` wallet of the same owner and currency, with a new id and a new account number (W2). It is possible only while the owner has no other open wallet in that currency (W1). A closed wallet is never reopened and its account number never names another wallet, so whoever knew it cannot send money to the replacement.
 - **W13** Every status change is recorded, and the records are never updated or deleted: an administrator's change with its reason, a customer closing a wallet, the opening of a replacement, and a restriction by a fraud alert, with the alert's rule and detail as its reason (`TRANSFER_RATE: 11 transfers in 60 s`), or only the rule if the detail does not follow the event contract. A change that leaves the status as it was is not recorded.
-- **W14** The reason of a status change has 1 to 200 characters, without control, formatting or line separator characters. It is internal: the customer sees only the status, and it is never logged.
+- **W14** The reason of a status change has 1 to 200 characters, without control, formatting or line separator characters. It is internal: the customer sees only the status, and it is never logged; of a fraud alert, only the rule is logged.
 
 ### Ledger (L)
 - **L1** Every money movement is one transaction with at least two entries, and the total of its debits equals the total of its credits.

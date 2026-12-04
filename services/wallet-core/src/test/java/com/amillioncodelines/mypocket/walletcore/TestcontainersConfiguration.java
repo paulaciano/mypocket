@@ -12,7 +12,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 public class TestcontainersConfiguration {
 
     // Keep in sync with the PostgreSQL image in compose.yaml.
-    static final String POSTGRES_IMAGE = "postgres:18.7-alpine";
+    public static final String POSTGRES_IMAGE = "postgres:18.7-alpine";
 
     // Keep in sync with the Kafka image in compose.yaml.
     static final String KAFKA_IMAGE = "apache/kafka:4.4.0";

@@ -12,22 +12,20 @@ import org.springframework.util.backoff.ExponentialBackOff;
 @Component
 public class FraudAlertListener {
 
+    static final String ID = "fraud-alerts";
+
     private final FraudAlerts alerts;
 
     FraudAlertListener(FraudAlerts alerts) {
         this.alerts = alerts;
     }
 
-    // The offset is committed after this returns, so an alert is never lost between Kafka and the database.
-    @KafkaListener(topics = KafkaTopics.FRAUD_ALERTS)
+    // Started by the relay once Kafka is reachable; the group stays the configured one, not the id.
+    @KafkaListener(id = ID, topics = KafkaTopics.FRAUD_ALERTS, autoStartup = "false", idIsGroup = false)
     void received(ConsumerRecord<String, String> record) {
         alerts.received(record.value());
     }
 
-    /**
-     * An alert that could not be processed (the database is down) is retried with the relay's backoff and
-     * never skipped; invalid alerts do not get here, they are discarded (E6).
-     */
     @Bean
     static DefaultErrorHandler fraudAlertErrorHandler(RelayProperties properties) {
         var backOff = new ExponentialBackOff(properties.initialDelay().toMillis(), 2);
