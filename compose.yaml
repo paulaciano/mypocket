@@ -18,6 +18,33 @@ services:
       timeout: 3s
       retries: 10
 
+  kafka:
+    # Keep in sync with the Kafka image in TestcontainersConfiguration.
+    image: apache/kafka:4.4.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      # INTERNAL for the containers, HOST for wallet-core running from the sources on this machine.
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,HOST://:9094
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,HOST://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Topics are declared by the services, with their partitions.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    ports:
+      - "127.0.0.1:9094:9094"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
   wallet-core:
     build:
       context: .
@@ -27,6 +54,7 @@ services:
       MYPOCKET_DB_URL: jdbc:postgresql://postgres:5432/mypocket
       MYPOCKET_DB_USERNAME: mypocket
       MYPOCKET_DB_PASSWORD: mypocket-dev-example
+      MYPOCKET_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       MYPOCKET_JWT_SECRET: dev-example-jwt-secret-of-at-least-32-bytes
       MYPOCKET_PROVIDER_WEBHOOK_SECRET: dev-example-provider-webhook-secret-32-bytes
       MYPOCKET_ADMIN_EMAIL: admin@example.com
@@ -37,6 +65,8 @@ services:
       - "127.0.0.1:8080:8080"
     depends_on:
       postgres:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
 
 volumes:

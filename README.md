@@ -65,8 +65,9 @@ Flyway · Kafka · springdoc-openapi · Testcontainers · Docker Compose · GitH
 | `curl`, `openssl` and [`jq`](https://jqlang.org/download/) | Try the API from the terminal and simulate the payment provider | `jq --version` (macOS and most Linux distributions already include `curl` and `openssl`) |
 | [JDK 25](https://adoptium.net/temurin/releases/?version=25) | Only to run the tests or start the service from the sources | `java -version` shows `25` |
 
-There is no need to install Maven or PostgreSQL: the project includes the Maven wrapper (`./mvnw`),
-and the database runs in a container. Ports `8080` (the API) and `5432` (PostgreSQL) must be free.
+There is no need to install Maven, PostgreSQL or Kafka: the project includes the Maven wrapper
+(`./mvnw`), and the database and Kafka run in containers. Ports `8080` (the API), `5432` (PostgreSQL)
+and `9094` (Kafka) must be free.
 On Windows, run the commands in [WSL](https://learn.microsoft.com/windows/wsl/install) or Git Bash.
 
 ### 2. Clone and start
@@ -231,7 +232,7 @@ To change the code, run PostgreSQL in Docker and wallet-core with the Maven wrap
 profile, same credentials and URLs as above):
 
 ```bash
-docker compose up -d postgres
+docker compose up -d postgres kafka
 ./mvnw -pl services/wallet-core spring-boot:run
 ```
 
@@ -242,7 +243,7 @@ On Windows, use `mvnw.cmd`. If the whole platform is running, stop it first with
 | Symptom | Cause and fix |
 |---------|---------------|
 | `Cannot connect to the Docker daemon` | Docker is not running. Open Docker Desktop (or start the service) and check with `docker info`. |
-| `port is already allocated` or `Address already in use` | Another process uses port `5432` or `8080`, for example a locally installed PostgreSQL. Stop it before starting. |
+| `port is already allocated` or `Address already in use` | Another process uses port `5432`, `8080` or `9094`, for example a locally installed PostgreSQL. Stop it before starting. |
 | `release version 25 not supported`, or another Java version error | Another JDK is active. Install JDK 25 and check with `java -version`; if you have several, set `JAVA_HOME` to point to 25. |
 | `401 UNAUTHORIZED` | The token is missing or expired. Log in again. |
 | `403 FORBIDDEN` | The token belongs to the other role: administrators cannot use customer endpoints, and customers cannot use `/admin`. |

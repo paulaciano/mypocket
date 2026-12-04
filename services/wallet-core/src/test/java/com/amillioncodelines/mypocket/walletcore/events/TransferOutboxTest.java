@@ -79,7 +79,6 @@ class TransferOutboxTest {
         assertThat(events).hasSize(1);
         var event = events.getFirst();
         assertThat(event.get("type")).isEqualTo("TransferCompleted");
-        assertThat(event.get("published_at")).isNull();
         assertThat(((Timestamp) event.get("created_at")).toInstant()).isEqualTo(Instant.parse(createdAt));
         assertThat(json.readTree((String) event.get("payload"))).isEqualTo(json.readTree("""
                         {"transferId": "%s", "sourceWalletId": "%s", "destinationWalletId": "%s",

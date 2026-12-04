@@ -69,9 +69,9 @@ Flyway · Kafka · springdoc-openapi · Testcontainers · Docker Compose · GitH
 | `curl`, `openssl` y [`jq`](https://jqlang.org/download/) | Probar la API desde la terminal y simular al proveedor de pagos | `jq --version` (macOS y la mayoría de las distribuciones de Linux ya traen `curl` y `openssl`) |
 | [JDK 25](https://adoptium.net/temurin/releases/?version=25) | Solo para correr los tests o levantar el servicio desde el código | `java -version` muestra `25` |
 
-No hace falta instalar Maven ni PostgreSQL: el proyecto incluye el wrapper de Maven (`./mvnw`) y la
-base de datos corre en un contenedor. Los puertos `8080` (la API) y `5432` (PostgreSQL) tienen que
-estar libres. En Windows, ejecutá los comandos en [WSL](https://learn.microsoft.com/windows/wsl/install)
+No hace falta instalar Maven, PostgreSQL ni Kafka: el proyecto incluye el wrapper de Maven
+(`./mvnw`), y la base de datos y Kafka corren en contenedores. Los puertos `8080` (la API), `5432`
+(PostgreSQL) y `9094` (Kafka) tienen que estar libres. En Windows, ejecutá los comandos en [WSL](https://learn.microsoft.com/windows/wsl/install)
 o Git Bash.
 
 ### 2. Clonar y levantar
@@ -241,7 +241,7 @@ Para modificar el código, levantá PostgreSQL en Docker y wallet-core con el wr
 de desarrollo, mismas credenciales y URLs que arriba):
 
 ```bash
-docker compose up -d postgres
+docker compose up -d postgres kafka
 ./mvnw -pl services/wallet-core spring-boot:run
 ```
 
@@ -253,7 +253,7 @@ En Windows, usá `mvnw.cmd`. Si la plataforma completa está corriendo, detenela
 | Síntoma | Causa y solución |
 |---------|------------------|
 | `Cannot connect to the Docker daemon` | Docker no está en ejecución. Abrí Docker Desktop (o iniciá el servicio) y verificalo con `docker info`. |
-| `port is already allocated` o `Address already in use` | Otro proceso usa el puerto `5432` o `8080`, por ejemplo un PostgreSQL instalado localmente. Detenelo antes de levantar. |
+| `port is already allocated` o `Address already in use` | Otro proceso usa el puerto `5432`, `8080` o `9094`, por ejemplo un PostgreSQL instalado localmente. Detenelo antes de levantar. |
 | `release version 25 not supported`, u otro error de versión de Java | Está activo otro JDK. Instalá JDK 25 y verificalo con `java -version`; si tenés varios, configurá `JAVA_HOME` para que apunte al 25. |
 | `401 UNAUTHORIZED` | Falta el token o venció. Iniciá sesión otra vez. |
 | `403 FORBIDDEN` | El token es del otro rol: un administrador no puede usar los endpoints de cliente, y un cliente no puede usar `/admin`. |
