@@ -10,6 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.event.ContextRestartedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
@@ -71,17 +72,17 @@ public class EventRelay {
     }
 
     /**
-     * Events left pending by a stop or an outage go out once the application is back. This pass also
-     * creates the topics, so fraud alerts can flow before the first transfer.
+     * Events left pending by a stop or an outage go out once the application is back. This pass also connects to
+     * Kafka, so fraud alerts are consumed before the first transfer.
      */
-    @EventListener(ApplicationReadyEvent.class)
+    @EventListener({ApplicationReadyEvent.class, ContextRestartedEvent.class})
     void started() {
         timer.runSoon(this::pass);
     }
 
     void pass() {
         try {
-            publisher.ensureTopics();
+            publisher.connect();
             Outcome outcome;
             do {
                 outcome = transactions.execute(status -> publishBatch());
@@ -104,10 +105,9 @@ public class EventRelay {
             return Outcome.LOCKED;
         }
         var pending = events.findPending(Limit.of(properties.batchSize()));
-        var now = clock.instant();
         for (var event : pending) {
             publisher.publish(TOPICS.get(event.type()), event.aggregateKey(), envelope(event));
-            event.markPublished(now);
+            event.markPublished(clock.instant());
         }
         return pending.size() < properties.batchSize() ? Outcome.DONE : Outcome.MORE;
     }

@@ -69,8 +69,9 @@ class FraudAlertTest {
 
     @Test
     @DisplayName(
-            "E4, W6, W13: an alert restricts the wallet, recorded as the fraud detector with the rule and detail as reason")
-    void alertRestrictsWallet() throws Exception {
+            "E4, W6, W13, W14: an alert restricts the wallet, recorded as the fraud detector with the rule and detail as"
+                    + " reason; only the rule is logged")
+    void alertRestrictsWallet(CapturedOutput output) throws Exception {
         var wallet = ars(register());
 
         send(
@@ -90,6 +91,11 @@ class FraudAlertTest {
             assertThat(change.changedByRole()).isEqualTo(ChangedBy.FRAUD_DETECTOR);
             assertThat(change.changedBy()).isNull();
         });
+        assertThat(output.getOut())
+                .contains("(TRANSFER_RATE) for wallet " + wallet.id())
+                .contains("(AMOUNT_SPIKE) for wallet " + wallet.id())
+                .doesNotContain("11 transfers in 60 s")
+                .doesNotContain("10x the usual amount");
     }
 
     @Test

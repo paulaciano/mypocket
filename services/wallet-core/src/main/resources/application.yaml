@@ -47,6 +47,15 @@ spring:
       # E2, E4: the offset of an alert is committed once its transaction committed.
       ack-mode: record
 
+logging:
+  level:
+    # E5: while Kafka is down, the relay logs one line per retry; Kafka's clients would add about 190 lines per
+    # minute, and the producer listener would repeat each failed send with its stack trace.
+    org.apache.kafka.clients.NetworkClient: error
+    org.apache.kafka.clients.Metadata: warn
+    org.apache.kafka.clients.FetchSessionHandler: warn
+    org.springframework.kafka.support.LoggingProducerListener: off
+
 # The API description and Swagger UI are switched on only by the development profile (S13).
 springdoc:
   api-docs:

@@ -62,9 +62,6 @@ public class WalletStatusChanges {
      */
     @Transactional
     public Optional<WalletStatus> restrictByFraudAlert(UUID walletId, WalletStatus requested, String reason) {
-        if (requested != WalletStatus.DEBIT_BLOCKED && requested != WalletStatus.FROZEN) {
-            throw new IllegalArgumentException("A fraud alert only restricts a wallet");
-        }
         var locked = wallets.lockCustomerWallets(List.of(walletId)).stream().findFirst();
         if (locked.isEmpty()) {
             return Optional.empty();
@@ -77,7 +74,6 @@ public class WalletStatusChanges {
         wallet.changeStatus(requested);
         changes.save(new WalletStatusChange(
                 walletId, previous, requested, reason, ChangedBy.FRAUD_DETECTOR, null, clock.instant()));
-        log.info("Wallet {} status changed from {} to {} by a fraud alert", walletId, previous, requested);
         return Optional.of(requested);
     }
 }

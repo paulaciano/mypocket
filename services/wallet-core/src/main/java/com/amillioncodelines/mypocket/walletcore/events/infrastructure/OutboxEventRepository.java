@@ -15,6 +15,6 @@ public interface OutboxEventRepository extends Repository<OutboxEvent, UUID> {
     @Query(value = "select pg_try_advisory_xact_lock(:key)", nativeQuery = true)
     boolean tryRelayLock(long key);
 
-    @Query("select e from OutboxEvent e where e.publishedAt is null order by e.createdAt, e.id")
+    @Query("select e from OutboxEvent e where e.publishedAt is null order by e.seq")
     List<OutboxEvent> findPending(Limit limit);
 }

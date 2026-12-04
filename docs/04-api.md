@@ -222,8 +222,8 @@ order inside a partition (E3).
 
 - `eventId` is a UUID, unique per event; consumers deduplicate by it (E2). `occurredAt` is when the
   transfer or the alert happened. Amounts are strings, as in the REST API.
-- Both topics have 3 partitions; wallet-core creates them the first time it reaches Kafka, so it starts
-  even while Kafka is down (E5).
+- Both topics have 3 partitions. wallet-core creates them and starts reading `fraud.alerts` the first
+  time it reaches Kafka, so it starts even while Kafka is down or its host name does not resolve (E5).
 - Consumers ignore unknown fields, so a producer can add fields without breaking them, and accept
   only the `version` they know (today `1`).
 - wallet-core reads `fraud.alerts` as the consumer group `wallet-core` and commits an alert's offset
