@@ -23,15 +23,20 @@ public class KafkaEventPublisher implements EventPublisher {
         this.admin = admin;
     }
 
+    // Created by the relay rather than at startup, so the application starts while Kafka is down (E5).
     @Override
-    public void publish(String topic, UUID key, String message) {
-        // Created here rather than at startup, so the application starts while Kafka is down (E5).
+    public void ensureTopics() {
         if (!topicsCreated) {
             topicsCreated = admin.initialize();
             if (!topicsCreated) {
                 throw new IllegalStateException("Kafka topics could not be created");
             }
         }
+    }
+
+    @Override
+    public void publish(String topic, UUID key, String message) {
+        ensureTopics();
         try {
             kafka.send(topic, key.toString(), message).get(ACK_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException ex) {

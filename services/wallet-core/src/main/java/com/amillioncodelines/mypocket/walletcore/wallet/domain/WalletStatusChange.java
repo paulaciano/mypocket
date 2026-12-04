@@ -41,7 +41,8 @@ public class WalletStatusChange {
     @Column(name = "changed_by_role", nullable = false)
     private ChangedBy changedByRole;
 
-    @Column(name = "changed_by", nullable = false)
+    /** {@code null} when the fraud detector made the change. */
+    @Column(name = "changed_by")
     private UUID changedBy;
 
     @Column(name = "created_at", nullable = false)

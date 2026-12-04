@@ -70,7 +70,10 @@ public class EventRelay {
         timer.runSoon(this::pass);
     }
 
-    /** Events left pending by a stop or an outage go out once the application is back. */
+    /**
+     * Events left pending by a stop or an outage go out once the application is back. This pass also
+     * creates the topics, so fraud alerts can flow before the first transfer.
+     */
     @EventListener(ApplicationReadyEvent.class)
     void started() {
         timer.runSoon(this::pass);
@@ -78,6 +81,7 @@ public class EventRelay {
 
     void pass() {
         try {
+            publisher.ensureTopics();
             Outcome outcome;
             do {
                 outcome = transactions.execute(status -> publishBatch());

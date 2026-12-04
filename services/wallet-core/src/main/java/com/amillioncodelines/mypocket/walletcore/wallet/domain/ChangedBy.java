@@ -2,5 +2,6 @@ package com.amillioncodelines.mypocket.walletcore.wallet.domain;
 
 public enum ChangedBy {
     ADMIN,
-    CUSTOMER
+    CUSTOMER,
+    FRAUD_DETECTOR
 }

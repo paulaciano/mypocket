@@ -11,6 +11,11 @@ public enum WalletStatus {
         return this == ACTIVE;
     }
 
+    /** W6: {@code ACTIVE} < {@code DEBIT_BLOCKED} < {@code FROZEN}, in declaration order. */
+    public boolean isMoreRestrictiveThan(WalletStatus other) {
+        return compareTo(other) > 0;
+    }
+
     /** W3: cash-ins and incoming transfers. */
     public boolean canReceive() {
         return this == ACTIVE || this == DEBIT_BLOCKED;
