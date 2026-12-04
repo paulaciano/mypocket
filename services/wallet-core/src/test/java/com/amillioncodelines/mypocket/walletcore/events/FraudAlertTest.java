@@ -190,6 +190,18 @@ class FraudAlertTest {
                 wallet.id(),
                 alert(UUID.randomUUID(), wallet.id(), "FROZEN", "R", "d")
                         .replace(wallet.id().toString(), "1-1-1-1-1"));
+        var walletAsString = "\"" + wallet.id() + "\"";
+        for (var notAString : new String[] {"{}", "[]", "123", "true"}) {
+            send(
+                    wallet.id(),
+                    alert(UUID.randomUUID(), wallet.id(), "FROZEN", "R", "d").replace(walletAsString, notAString));
+            send(
+                    wallet.id(),
+                    alert(UUID.randomUUID(), wallet.id(), "FROZEN", "R", "d").replace("\"FROZEN\"", notAString));
+        }
+        send(
+                wallet.id(),
+                alert(UUID.randomUUID(), wallet.id(), "FROZEN", "R", "d").replace("\"FraudAlertTriggered\"", "{}"));
         send(wallet.id(), alert(UUID.randomUUID(), systemWallet, "FROZEN", "R", "d"));
         send(wallet.id(), alert(unknownWalletEvent, unknownWallet, "FROZEN", "R", "d"));
         afterSentinel(wallet.id(), sentinel);

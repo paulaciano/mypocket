@@ -4,6 +4,7 @@ import com.amillioncodelines.mypocket.walletcore.events.infrastructure.Processed
 import com.amillioncodelines.mypocket.walletcore.wallet.application.WalletStatusChanges;
 import com.amillioncodelines.mypocket.walletcore.wallet.domain.WalletStatus;
 import java.time.Clock;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -26,6 +27,10 @@ public class FraudAlerts {
     private static final Pattern RULE = Pattern.compile("[A-Z0-9_]{1,50}");
     private static final Pattern DETAIL = Pattern.compile("[^\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}]+");
     private static final int DETAIL_MAX_LENGTH = 120;
+    // Only the canonical form: UUID.fromString also accepts shortened ones like "1-1-1-1-1".
+    private static final Pattern UUID_TEXT = Pattern.compile("\\p{XDigit}{8}(-\\p{XDigit}{4}){3}-\\p{XDigit}{12}");
+    private static final Set<String> REQUESTABLE =
+            Set.of(WalletStatus.DEBIT_BLOCKED.name(), WalletStatus.FROZEN.name());
     static final String UNKNOWN_RULE = "UNKNOWN_RULE";
 
     private record Alert(UUID eventId, UUID walletId, WalletStatus requestedStatus, String rule, String reason) {}
@@ -75,7 +80,7 @@ public class FraudAlerts {
         apply(new Alert(
                 eventId,
                 uuid(payload.get("walletId")),
-                WalletStatus.valueOf(payload.get("requestedStatus").asString()),
+                WalletStatus.valueOf(text(payload.get("requestedStatus"))),
                 rule(payload.get("rule")),
                 reason(payload.get("rule"), payload.get("detail"))));
     }
@@ -107,8 +112,7 @@ public class FraudAlerts {
 
     /** E6: what makes the alert impossible to apply, or {@code null}. */
     private static String problem(JsonNode envelope) {
-        var type = envelope.get("type");
-        if (type == null || !type.isString() || !TYPE.equals(type.asString())) {
+        if (!TYPE.equals(text(envelope.get("type")))) {
             return "not a " + TYPE;
         }
         var version = envelope.get("version");
@@ -122,45 +126,40 @@ public class FraudAlerts {
         if (uuid(payload.get("walletId")) == null) {
             return "no valid walletId";
         }
-        var requested = payload.get("requestedStatus");
-        if (requested == null
-                || !requested.isString()
-                || !(requested.asString().equals(WalletStatus.DEBIT_BLOCKED.name())
-                        || requested.asString().equals(WalletStatus.FROZEN.name()))) {
+        var requested = text(payload.get("requestedStatus"));
+        // Set.of(...).contains(null) throws.
+        if (requested == null || !REQUESTABLE.contains(requested)) {
             return "no valid requestedStatus";
         }
         return null;
     }
 
-    private static String rule(JsonNode rule) {
-        return rule != null && rule.isString() && RULE.matcher(rule.asString()).matches()
-                ? rule.asString()
-                : UNKNOWN_RULE;
+    private static String rule(JsonNode node) {
+        var rule = text(node);
+        return rule != null && RULE.matcher(rule).matches() ? rule : UNKNOWN_RULE;
     }
 
     /** W13: "rule: detail", or only the rule if the detail does not follow the contract. */
     private static String reason(JsonNode rule, JsonNode detail) {
         var reason = rule(rule);
-        if (detail != null && detail.isString()) {
-            var text = detail.asString();
-            if (text.codePointCount(0, text.length()) <= DETAIL_MAX_LENGTH
-                    && DETAIL.matcher(text).matches()) {
-                return reason + ": " + text;
-            }
-        }
-        return reason;
+        var text = text(detail);
+        return text != null
+                        && text.codePointCount(0, text.length()) <= DETAIL_MAX_LENGTH
+                        && DETAIL.matcher(text).matches()
+                ? reason + ": " + text
+                : reason;
     }
 
-    /** Only the canonical form: {@link UUID#fromString} also accepts shortened ones like "1-1-1-1-1". */
     private static UUID uuid(JsonNode node) {
-        if (node == null || !node.isString()) {
-            return null;
-        }
-        try {
-            var uuid = UUID.fromString(node.asString());
-            return uuid.toString().equalsIgnoreCase(node.asString()) ? uuid : null;
-        } catch (IllegalArgumentException ex) {
-            return null;
-        }
+        var text = text(node);
+        return text != null && UUID_TEXT.matcher(text).matches() ? UUID.fromString(text) : null;
+    }
+
+    /**
+     * The node's text if it is a JSON string, otherwise {@code null}: {@code asString()} would turn numbers into
+     * text and throw on objects and arrays, and an exception here would retry the alert forever.
+     */
+    private static String text(JsonNode node) {
+        return node == null ? null : node.stringValue(null);
     }
 }
