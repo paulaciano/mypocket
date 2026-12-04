@@ -24,7 +24,7 @@ detección de fraude en tiempo real mediante eventos de Kafka.
 | 💸 **Transferencias** | Instantáneas y atómicas, a cualquier número de cuenta de la misma moneda. Un pedido repetido (con el mismo `Idempotency-Key`) recibe la respuesta original en lugar de enviar el dinero otra vez. |
 | 🏧 **Retiros** | Dinero hacia una cuenta externa, reservado en el momento y pagado por el proveedor, con límites por operación y diarios. Si el pago falla o se cancela, el dinero vuelve a la billetera. |
 | 🔒 **Ciclo de vida de la billetera** | Un administrador puede bloquear los débitos o congelar una billetera. El cliente puede cerrar una billetera, y un administrador puede abrirle una de reemplazo con otro número de cuenta. |
-| 🚨 **Detección de fraude** | Un servicio aparte observa las transferencias mediante Kafka y restringe las billeteras sospechosas. *Planificado: ver [Estado del proyecto](#estado-del-proyecto).* |
+| 🚨 **Detección de fraude** | Cada transferencia se publica en Kafka, y las alertas de fraude que llegan por Kafka restringen la billetera que indican, registrando el motivo. *El servicio aparte que observa las transferencias y envía las alertas está planificado: ver [Estado del proyecto](#estado-del-proyecto).* |
 
 La API es todo el producto: no hay interfaz de usuario. El proveedor de pagos lo simula un script que
 envía webhooks firmados, como lo haría uno real.
@@ -297,7 +297,7 @@ con diagramas:
 
 ## Estado del proyecto
 
-El desarrollo avanza por fases ([hoja de ruta](docs/07-roadmap.md)). La versión actual es `0.5.0`.
+El desarrollo avanza por fases ([hoja de ruta](docs/07-roadmap.md)). La versión actual es `0.6.0`.
 
 | Versión | Alcance | Estado |
 |---------|---------|:------:|
@@ -306,8 +306,8 @@ El desarrollo avanza por fases ([hoja de ruta](docs/07-roadmap.md)). La versión
 | 0.3.0 · Transferencias | Transferencias P2P idempotentes bajo concurrencia | ✅ Hecha |
 | 0.4.0 · Retiros | Retiros con límites, reintentos de pago y cancelación confirmada | ✅ Hecha |
 | 0.5.0 · Ciclo de vida de la billetera | Restricciones, cierre y billeteras de reemplazo | ✅ Hecha |
-| 0.6.0 · Eventos | Outbox transaccional y Kafka | ⏳ Próxima |
-| 0.7.0 · Detector de fraude | Segundo servicio con reglas en tiempo real | ⏳ Planificada |
+| 0.6.0 · Eventos | Outbox transaccional y Kafka | ✅ Hecha |
+| 0.7.0 · Detector de fraude | Segundo servicio con reglas en tiempo real | ⏳ Próxima |
 | 0.8.0 · Observabilidad | Métricas, Prometheus y Grafana | ⏳ Planificada |
 | 1.0.0 · Release | Plataforma completa y revisión final | ⏳ Planificada |
 

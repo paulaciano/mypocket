@@ -23,7 +23,7 @@ withdrawals, on an immutable double-entry ledger, with real-time fraud detection
 | 💸 **Transfers** | Instant, atomic transfers to any account number in the same currency. A repeated request (same `Idempotency-Key`) gets the original answer instead of sending the money again. |
 | 🏧 **Withdrawals** | Money to an external account, reserved at once and paid out by the provider, with per-operation and daily limits. If the payout fails or is cancelled, the money returns to the wallet. |
 | 🔒 **Wallet lifecycle** | Administrators can block debits or freeze a wallet. Customers can close a wallet, and an administrator can open a replacement with a new account number. |
-| 🚨 **Fraud detection** | A separate service watches transfers through Kafka and restricts suspicious wallets. *Planned: see [Project status](#project-status).* |
+| 🚨 **Fraud detection** | Every transfer is published to Kafka, and fraud alerts from Kafka restrict the wallet they name, recording why. *The separate service that watches transfers and sends the alerts is planned: see [Project status](#project-status).* |
 
 The API is the whole product: there is no user interface. The payment provider is simulated by a
 script that sends signed webhooks, like a real one would.
@@ -287,7 +287,7 @@ diagrams:
 
 ## Project status
 
-Development goes through phases ([roadmap](docs/07-roadmap.md)). The current version is `0.5.0`.
+Development goes through phases ([roadmap](docs/07-roadmap.md)). The current version is `0.6.0`.
 
 | Version | Scope | Status |
 |---------|-------|:------:|
@@ -296,8 +296,8 @@ Development goes through phases ([roadmap](docs/07-roadmap.md)). The current ver
 | 0.3.0 · Transfers | Idempotent P2P transfers under concurrency | ✅ Done |
 | 0.4.0 · Withdrawals | Withdrawals with limits, payout retries and confirmed cancellation | ✅ Done |
 | 0.5.0 · Wallet lifecycle | Restrictions, closing and replacement wallets | ✅ Done |
-| 0.6.0 · Events | Transactional outbox and Kafka | ⏳ Next |
-| 0.7.0 · Fraud detector | Second service with real-time rules | ⏳ Planned |
+| 0.6.0 · Events | Transactional outbox and Kafka | ✅ Done |
+| 0.7.0 · Fraud detector | Second service with real-time rules | ⏳ Next |
 | 0.8.0 · Observability | Metrics, Prometheus and Grafana | ⏳ Planned |
 | 1.0.0 · Release | Full platform and final review | ⏳ Planned |
 

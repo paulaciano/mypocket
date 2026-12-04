@@ -4,6 +4,33 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-04
+
+### Added
+
+- Every completed transfer publishes a `TransferCompleted` event to the Kafka topic
+  `wallet.transfers`, keyed by the sender wallet. The event is written in the transfer's own
+  transaction (transactional outbox) and published by a relay after commit, at least once and in
+  order per wallet.
+- Money operations never wait for Kafka: while it is unavailable, events wait in the outbox and go
+  out, in order, once it is back, also after a restart.
+- wallet-core consumes `FraudAlertTriggered` alerts from `fraud.alerts` and restricts the wallet to
+  `DEBIT_BLOCKED` or `FROZEN`. An alert never relaxes a wallet and has no effect on a closed one;
+  repeated alerts are ignored by event id, and alerts that cannot be applied are logged and
+  discarded.
+- Kafka (KRaft, one node) in `docker compose`, also reachable from the host on `127.0.0.1:9094`.
+- README step to send a fraud alert by hand.
+
+### Changed
+
+- The status change history also records changes made by the fraud detector, without a user, with
+  the alert's rule and detail as the reason.
+
+### Security
+
+- Kafka has no authentication or encryption: any container in the Docker network or local process
+  can publish a fraud alert. Documented as an accepted limitation.
+
 ## [0.5.0] - 2026-12-03
 
 ### Added
