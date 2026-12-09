@@ -9,7 +9,9 @@ WORKDIR /workspace
 # it does not download from Maven Central on every build.
 COPY mvnw pom.xml ./
 COPY .mvn .mvn
+# Maven reads the pom of every module listed in the root pom, even when building only this one.
 COPY services/wallet-core/pom.xml services/wallet-core/pom.xml
+COPY services/fraud-detector/pom.xml services/fraud-detector/pom.xml
 RUN ./mvnw -B -q -pl services/wallet-core dependency:go-offline
 COPY services/wallet-core/src services/wallet-core/src
 # Tests and checks run in CI before the image is built; here we only package, offline.

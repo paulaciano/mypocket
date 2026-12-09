@@ -69,5 +69,15 @@ services:
       kafka:
         condition: service_healthy
 
+  fraud-detector:
+    build:
+      context: .
+      dockerfile: services/fraud-detector/Dockerfile
+    environment:
+      MYPOCKET_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      kafka:
+        condition: service_healthy
+
 volumes:
   postgres-data:

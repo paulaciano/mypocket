@@ -23,7 +23,7 @@ withdrawals, on an immutable double-entry ledger, with real-time fraud detection
 | 💸 **Transfers** | Instant, atomic transfers to any account number in the same currency. A repeated request (same `Idempotency-Key`) gets the original answer instead of sending the money again. |
 | 🏧 **Withdrawals** | Money to an external account, reserved at once and paid out by the provider, with per-operation and daily limits. If the payout fails or is cancelled, the money returns to the wallet. |
 | 🔒 **Wallet lifecycle** | Administrators can block debits or freeze a wallet. Customers can close a wallet, and an administrator can open a replacement with a new account number. |
-| 🚨 **Fraud detection** | Every transfer is published to Kafka, and fraud alerts from Kafka restrict the wallet they name, recording why. *The separate service that watches transfers and sends the alerts is planned: see [Project status](#project-status).* |
+| 🚨 **Fraud detection** | A separate service watches every transfer through Kafka and blocks the debits of a wallet that sends more than 10 transfers within one minute, recording why. |
 
 The API is the whole product: there is no user interface. The payment provider is simulated by a
 script that sends signed webhooks, like a real one would.
@@ -78,8 +78,8 @@ cd mypocket
 docker compose up --build
 ```
 
-The first run takes a few minutes, because it builds the service and downloads the images. The
-platform is ready when the log shows `Started WalletCoreApplication`; check it from another terminal:
+The first run takes a few minutes, because it builds the services and downloads the images. The
+platform is ready when the log shows `Started WalletCoreApplication` (and `Started FraudDetectorApplication`); check it from another terminal:
 
 ```bash
 curl localhost:8080/actuator/health   # {"groups":["liveness","readiness"],"status":"UP"}
@@ -209,9 +209,34 @@ scripts/provider.sh settle <withdrawal-id> FAILED           # money back to the 
   returns to the wallet.
 - `MYPOCKET_URL` and `MYPOCKET_PROVIDER_WEBHOOK_SECRET` override the target and the secret.
 
-### 6. Send a fraud alert by hand
+### 6. Trigger the fraud detector
 
-Until the fraud detector arrives, you can play its part: publish a `FraudAlertTriggered` event to the
+The fraud detector reads every transfer and blocks the debits of a wallet that sends more than 10
+transfers within one minute. Make Bruno send 12 small transfers to Ana (it uses `$BRUNO` and
+`$ANA_ACCOUNT` from step 3):
+
+```bash
+BRUNO_WALLET=$(curl -s localhost:8080/api/v1/wallets -H "Authorization: Bearer $BRUNO" | jq -r '.[0].id')
+for i in $(seq 12); do
+  curl -s -o /dev/null -w '%{http_code} ' -X POST localhost:8080/api/v1/transfers -H "Authorization: Bearer $BRUNO" \
+    -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
+    -d "{\"sourceWalletId\": \"$BRUNO_WALLET\", \"destinationAccountNumber\": \"$ANA_ACCOUNT\", \"amount\": \"1.00\"}"
+  sleep 0.3
+done; echo
+
+curl -s localhost:8080/api/v1/wallets/$BRUNO_WALLET -H "Authorization: Bearer $BRUNO" | jq .status   # "DEBIT_BLOCKED"
+docker compose logs fraud-detector | grep 'Fraud alert'
+```
+
+- The 11th transfer raises the alert, and wallet-core blocks the wallet's debits within a moment: the
+  last transfers answer `201` or `422` (`WALLET_CANNOT_SEND`), depending on how fast that happens.
+- The detector raises one alert per wallet per minute, and keeps its counts in memory only: after a
+  restart they start empty.
+- An administrator lifts the restriction with `PUT /api/v1/admin/wallets/{walletId}/status` (step 3).
+
+### 7. Send a fraud alert by hand
+
+You can also play the detector's part: publish a `FraudAlertTriggered` event to the
 `fraud.alerts` topic with the Kafka console producer. This one freezes Ana's wallet (it uses
 `$ANA_WALLET` from step 3):
 
@@ -228,14 +253,14 @@ curl -s "localhost:8080/api/v1/admin/wallets?accountNumber=$ANA_ACCOUNT" -H "Aut
   alerts are recognised by their `eventId`.
 - An alert that does not follow the [event contract](docs/04-api.md) is logged and discarded.
 
-### 7. Stop and start from scratch
+### 8. Stop and start from scratch
 
 - **Stop:** `Ctrl+C` in the terminal where the platform runs, or `docker compose stop`. The data is
   kept for the next time.
 - **Start from scratch:** `docker compose down -v` deletes the local database. On the next start, only
   the administrator exists.
 
-### 8. Run the tests
+### 9. Run the tests
 
 ```bash
 ./mvnw verify
@@ -243,16 +268,18 @@ curl -s "localhost:8080/api/v1/admin/wallets?accountNumber=$ANA_ACCOUNT" -H "Aut
 
 It runs the format check and all the unit and integration tests. Integration tests use a real
 PostgreSQL and Kafka through [Testcontainers](https://testcontainers.com/), so **Docker must be running**. To
-format the code: `./mvnw -pl services/wallet-core spotless:apply`.
+format the code: `./mvnw -pl services/wallet-core,services/fraud-detector spotless:apply`.
 
-### 9. Run the service from the sources
+### 10. Run the services from the sources
 
-To change the code, run PostgreSQL and Kafka in Docker and wallet-core with the Maven wrapper (development
-profile, same credentials and URLs as above):
+To change the code, run PostgreSQL and Kafka in Docker and the services with the Maven wrapper
+(wallet-core with the development profile, same credentials and URLs as above), each in its own
+terminal:
 
 ```bash
 docker compose up -d postgres kafka
 ./mvnw -pl services/wallet-core spring-boot:run
+MYPOCKET_KAFKA_BOOTSTRAP_SERVERS=localhost:9094 ./mvnw -pl services/fraud-detector spring-boot:run
 ```
 
 On Windows, use `mvnw.cmd`. If the whole platform is running, stop it first with `docker compose stop`.
@@ -287,7 +314,7 @@ diagrams:
 
 ## Project status
 
-Development goes through phases ([roadmap](docs/07-roadmap.md)). The current version is `0.6.0`.
+Development goes through phases ([roadmap](docs/07-roadmap.md)). The current version is `0.7.0`.
 
 | Version | Scope | Status |
 |---------|-------|:------:|
@@ -297,8 +324,8 @@ Development goes through phases ([roadmap](docs/07-roadmap.md)). The current ver
 | 0.4.0 · Withdrawals | Withdrawals with limits, payout retries and confirmed cancellation | ✅ Done |
 | 0.5.0 · Wallet lifecycle | Restrictions, closing and replacement wallets | ✅ Done |
 | 0.6.0 · Events | Transactional outbox and Kafka | ✅ Done |
-| 0.7.0 · Fraud detector | Second service with real-time rules | ⏳ Next |
-| 0.8.0 · Observability | Metrics, Prometheus and Grafana | ⏳ Planned |
+| 0.7.0 · Fraud detector | Second service with real-time rules | ✅ Done |
+| 0.8.0 · Observability | Metrics, Prometheus and Grafana | ⏳ Next |
 | 1.0.0 · Release | Full platform and final review | ⏳ Planned |
 
 ## License

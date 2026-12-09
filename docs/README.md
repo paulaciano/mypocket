@@ -189,7 +189,8 @@ sequenceDiagram
 
 - Events are published at least once and in order per wallet; consumers ignore repeats by event id.
 - If Kafka is down, transfers go on: their events wait in the outbox and go out when it is back.
-- The detector keeps its windows in memory and raises one alert per wallet per window.
+- The detector counts each wallet's transfers by the time they happened, keeps its windows in memory
+  and raises one alert per wallet per window.
 - An alert only makes a wallet more restrictive. Lifting a restriction is always an administrator's
   decision.
 

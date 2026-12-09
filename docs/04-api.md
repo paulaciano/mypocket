@@ -207,11 +207,14 @@ order inside a partition (E3).
 
 ```json
 {
-  "eventId": "…",
+  "eventId": "01a2381f-9c3e-7b51-b2a4-5f0c8d3e1a77",
   "type": "TransferCompleted",
   "version": 1,
-  "occurredAt": "2026-11-20T15:04:05Z",
-  "payload": { }
+  "occurredAt": "2026-11-20T15:04:05.123456Z",
+  "payload": { "transferId": "01a2381f-9c3d-7d02-9e61-0b7f4c2a9d15",
+               "sourceWalletId": "01a1f6b2-3c84-7e0a-8d5f-6a9b2c4e7f01",
+               "destinationWalletId": "01a1f6b9-77d2-7a3c-9b10-2e5d8f4a6c93",
+               "currency": "ARS", "amount": "2500.00" }
 }
 ```
 
@@ -221,7 +224,7 @@ order inside a partition (E3).
 | `fraud.alerts` | `FraudAlertTriggered` | fraud-detector → wallet-core | wallet id | `walletId`, `requestedStatus` (`DEBIT_BLOCKED` or `FROZEN`), `rule`, `detail` |
 
 - `eventId` is a UUID, unique per event; consumers deduplicate by it (E2). `occurredAt` is when the
-  transfer or the alert happened. Amounts are strings, as in the REST API.
+  transfer happened; for an alert, when the transfer that raised it happened. Amounts are strings, as in the REST API.
 - Both topics have 3 partitions. wallet-core creates them and starts reading `fraud.alerts` the first
   time it reaches Kafka, so it starts even while Kafka is down or its host name does not resolve (E5).
 - Consumers ignore unknown fields, so a producer can add fields without breaking them, and accept
@@ -229,6 +232,14 @@ order inside a partition (E3).
 - wallet-core reads `fraud.alerts` as the consumer group `wallet-core` and commits an alert's offset
   only after the alert's transaction commits. An alert it cannot process yet (for example, while its
   database is down) is retried with the relay's backoff and never skipped.
+- fraud-detector reads `wallet.transfers` as the consumer group `fraud-detector`, from the earliest
+  offset the first time, and commits a transfer's offset only after the alert it raised, if any, was
+  published. An alert that cannot be published is retried (1 second, doubling up to 1 minute, with no
+  limit) and the transfer is never skipped. A transfer event it cannot read (malformed, another type,
+  an unknown version, or without a valid `eventId`, `occurredAt` or `sourceWalletId`) is logged and
+  discarded (F5).
+- fraud-detector raises the alerts of F1 with `requestedStatus` `DEBIT_BLOCKED`, `rule`
+  `TRANSFER_RATE` and a `detail` with the number of transfers in the window.
 - `rule` is 1 to 50 uppercase letters, digits or `_`; `detail` is 1 to 120 characters without control,
   formatting or line separator characters. wallet-core records them as the reason of the status
   change (`TRANSFER_RATE: 11 transfers in 60 s`, W13). A `detail` outside its format does not stop
@@ -240,10 +251,11 @@ order inside a partition (E3).
   "eventId": "01a2381f-a4f1-7f70-829a-a982c34054fa",
   "type": "FraudAlertTriggered",
   "version": 1,
-  "occurredAt": "2026-11-20T15:04:05Z",
-  "payload": { "walletId": "…", "requestedStatus": "DEBIT_BLOCKED", "rule": "TRANSFER_RATE",
-               "detail": "11 transfers in 60 s" }
+  "occurredAt": "2026-11-20T15:04:05.123456Z",
+  "payload": { "walletId": "01a1f6b2-3c84-7e0a-8d5f-6a9b2c4e7f01", "requestedStatus": "DEBIT_BLOCKED",
+               "rule": "TRANSFER_RATE", "detail": "11 transfers in 60 s" }
 }
 ```
 
-This contract is the only coupling between the services (ADR-0002). Events carry identifiers only, never personal data (P1).
+This contract is the only coupling between the services (ADR-0002); fraud-detector's tests check its
+events against the two examples above. Events carry identifiers only, never personal data (P1).

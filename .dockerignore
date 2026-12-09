@@ -5,3 +5,5 @@
 !pom.xml
 !services/wallet-core/pom.xml
 !services/wallet-core/src/
+!services/fraud-detector/pom.xml
+!services/fraud-detector/src/

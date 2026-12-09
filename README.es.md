@@ -24,7 +24,7 @@ detección de fraude en tiempo real mediante eventos de Kafka.
 | 💸 **Transferencias** | Instantáneas y atómicas, a cualquier número de cuenta de la misma moneda. Un pedido repetido (con el mismo `Idempotency-Key`) recibe la respuesta original en lugar de enviar el dinero otra vez. |
 | 🏧 **Retiros** | Dinero hacia una cuenta externa, reservado en el momento y pagado por el proveedor, con límites por operación y diarios. Si el pago falla o se cancela, el dinero vuelve a la billetera. |
 | 🔒 **Ciclo de vida de la billetera** | Un administrador puede bloquear los débitos o congelar una billetera. El cliente puede cerrar una billetera, y un administrador puede abrirle una de reemplazo con otro número de cuenta. |
-| 🚨 **Detección de fraude** | Cada transferencia se publica en Kafka, y las alertas de fraude que llegan por Kafka restringen la billetera que indican, registrando el motivo. *El servicio aparte que observa las transferencias y envía las alertas está planificado: ver [Estado del proyecto](#estado-del-proyecto).* |
+| 🚨 **Detección de fraude** | Un servicio aparte observa cada transferencia mediante Kafka y bloquea los débitos de una billetera que envía más de 10 transferencias en un minuto, registrando el motivo. |
 
 La API es todo el producto: no hay interfaz de usuario. El proveedor de pagos lo simula un script que
 envía webhooks firmados, como lo haría uno real.
@@ -82,8 +82,8 @@ cd mypocket
 docker compose up --build
 ```
 
-La primera vez tarda unos minutos, porque compila el servicio y descarga las imágenes. La plataforma
-está lista cuando el log muestra `Started WalletCoreApplication`; verificalo desde otra terminal:
+La primera vez tarda unos minutos, porque compila los servicios y descarga las imágenes. La plataforma
+está lista cuando el log muestra `Started WalletCoreApplication` (y `Started FraudDetectorApplication`); verificalo desde otra terminal:
 
 ```bash
 curl localhost:8080/actuator/health   # {"groups":["liveness","readiness"],"status":"UP"}
@@ -218,9 +218,34 @@ scripts/provider.sh settle <withdrawal-id> FAILED           # el dinero vuelve a
   vuelve a la billetera.
 - `MYPOCKET_URL` y `MYPOCKET_PROVIDER_WEBHOOK_SECRET` cambian el destino y el secreto.
 
-### 6. Enviar una alerta de fraude a mano
+### 6. Disparar el detector de fraude
 
-Hasta que llegue el detector de fraude, podés hacer su parte: publicar un evento
+El detector de fraude lee cada transferencia y bloquea los débitos de una billetera que envía más de
+10 transferencias en un minuto. Hacé que Bruno le envíe 12 transferencias chicas a Ana (usa `$BRUNO`
+y `$ANA_ACCOUNT` del paso 3):
+
+```bash
+BRUNO_WALLET=$(curl -s localhost:8080/api/v1/wallets -H "Authorization: Bearer $BRUNO" | jq -r '.[0].id')
+for i in $(seq 12); do
+  curl -s -o /dev/null -w '%{http_code} ' -X POST localhost:8080/api/v1/transfers -H "Authorization: Bearer $BRUNO" \
+    -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
+    -d "{\"sourceWalletId\": \"$BRUNO_WALLET\", \"destinationAccountNumber\": \"$ANA_ACCOUNT\", \"amount\": \"1.00\"}"
+  sleep 0.3
+done; echo
+
+curl -s localhost:8080/api/v1/wallets/$BRUNO_WALLET -H "Authorization: Bearer $BRUNO" | jq .status   # "DEBIT_BLOCKED"
+docker compose logs fraud-detector | grep 'Fraud alert'
+```
+
+- La transferencia 11 dispara la alerta, y wallet-core bloquea los débitos de la billetera enseguida:
+  las últimas transferencias responden `201` o `422` (`WALLET_CANNOT_SEND`), según qué tan rápido pase.
+- El detector emite una alerta por billetera por minuto y guarda sus conteos solo en memoria: después
+  de reiniciarse empiezan vacíos.
+- Un administrador levanta la restricción con `PUT /api/v1/admin/wallets/{walletId}/status` (paso 3).
+
+### 7. Enviar una alerta de fraude a mano
+
+También podés hacer la parte del detector: publicar un evento
 `FraudAlertTriggered` en el tópico `fraud.alerts` con el productor de consola de Kafka. Este congela
 la billetera de Ana (usa `$ANA_WALLET` del paso 3):
 
@@ -237,14 +262,14 @@ curl -s "localhost:8080/api/v1/admin/wallets?accountNumber=$ANA_ACCOUNT" -H "Aut
   restricción: las alertas se reconocen por su `eventId`.
 - Una alerta que no cumple el [contrato de eventos](docs/04-api.md) se registra en el log y se descarta.
 
-### 7. Detener y empezar de cero
+### 8. Detener y empezar de cero
 
 - **Detener:** `Ctrl+C` en la terminal donde corre la plataforma, o `docker compose stop`. Los datos
   se conservan para la próxima vez.
 - **Empezar de cero:** `docker compose down -v` borra la base de datos local. Al volver a levantar,
   solo existe el administrador.
 
-### 8. Correr los tests
+### 9. Correr los tests
 
 ```bash
 ./mvnw verify
@@ -252,16 +277,18 @@ curl -s "localhost:8080/api/v1/admin/wallets?accountNumber=$ANA_ACCOUNT" -H "Aut
 
 Ejecuta el control de formato y todos los tests unitarios y de integración. Los tests de integración
 usan PostgreSQL y Kafka reales mediante [Testcontainers](https://testcontainers.com/), así que **Docker tiene
-que estar en ejecución**. Para formatear el código: `./mvnw -pl services/wallet-core spotless:apply`.
+que estar en ejecución**. Para formatear el código: `./mvnw -pl services/wallet-core,services/fraud-detector spotless:apply`.
 
-### 9. Levantar el servicio desde el código
+### 10. Levantar los servicios desde el código
 
-Para modificar el código, levantá PostgreSQL y Kafka en Docker y wallet-core con el wrapper de Maven (perfil
-de desarrollo, mismas credenciales y URLs que arriba):
+Para modificar el código, levantá PostgreSQL y Kafka en Docker y los servicios con el wrapper de Maven
+(wallet-core con el perfil de desarrollo, mismas credenciales y URLs que arriba), cada uno en su
+terminal:
 
 ```bash
 docker compose up -d postgres kafka
 ./mvnw -pl services/wallet-core spring-boot:run
+MYPOCKET_KAFKA_BOOTSTRAP_SERVERS=localhost:9094 ./mvnw -pl services/fraud-detector spring-boot:run
 ```
 
 En Windows, usá `mvnw.cmd`. Si la plataforma completa está corriendo, detenela antes con
@@ -297,7 +324,7 @@ con diagramas:
 
 ## Estado del proyecto
 
-El desarrollo avanza por fases ([hoja de ruta](docs/07-roadmap.md)). La versión actual es `0.6.0`.
+El desarrollo avanza por fases ([hoja de ruta](docs/07-roadmap.md)). La versión actual es `0.7.0`.
 
 | Versión | Alcance | Estado |
 |---------|---------|:------:|
@@ -307,8 +334,8 @@ El desarrollo avanza por fases ([hoja de ruta](docs/07-roadmap.md)). La versión
 | 0.4.0 · Retiros | Retiros con límites, reintentos de pago y cancelación confirmada | ✅ Hecha |
 | 0.5.0 · Ciclo de vida de la billetera | Restricciones, cierre y billeteras de reemplazo | ✅ Hecha |
 | 0.6.0 · Eventos | Outbox transaccional y Kafka | ✅ Hecha |
-| 0.7.0 · Detector de fraude | Segundo servicio con reglas en tiempo real | ⏳ Próxima |
-| 0.8.0 · Observabilidad | Métricas, Prometheus y Grafana | ⏳ Planificada |
+| 0.7.0 · Detector de fraude | Segundo servicio con reglas en tiempo real | ✅ Hecha |
+| 0.8.0 · Observabilidad | Métricas, Prometheus y Grafana | ⏳ Próxima |
 | 1.0.0 · Release | Plataforma completa y revisión final | ⏳ Planificada |
 
 ## Licencia
