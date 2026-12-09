@@ -1,6 +1,8 @@
 package com.amillioncodelines.mypocket.frauddetector.events;
 
 import com.amillioncodelines.mypocket.frauddetector.rate.TransferRateWindows;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.UUID;
@@ -18,20 +20,24 @@ public class TransferEvents {
 
     private static final String TYPE = "TransferCompleted";
     private static final int VERSION = 1;
+    /** F5: a transfer cannot have happened later than this after the detector's own clock. */
+    static final Duration MAX_CLOCK_AHEAD = Duration.ofMinutes(5);
     // Only the canonical form: UUID.fromString also accepts shortened ones like "1-1-1-1-1".
     private static final Pattern UUID_TEXT = Pattern.compile("\\p{XDigit}{8}(-\\p{XDigit}{4}){3}-\\p{XDigit}{12}");
 
     private final TransferRateWindows windows;
     private final AlertPublisher alerts;
     private final JsonMapper json;
+    private final Clock clock;
 
-    public TransferEvents(TransferRateWindows windows, AlertPublisher alerts, JsonMapper json) {
+    public TransferEvents(TransferRateWindows windows, AlertPublisher alerts, JsonMapper json, Clock clock) {
         this.windows = windows;
         this.alerts = alerts;
         this.json = json;
+        this.clock = clock;
     }
 
-    /** Throws only if an alert could not be published, so the event is retried and never skipped. */
+    /** Throws {@link AlertNotPublishedException} if an alert could not be published, so the event is retried. */
     public void received(String message) {
         JsonNode envelope;
         try {
@@ -62,9 +68,22 @@ public class TransferEvents {
                     walletId == null ? "sourceWalletId" : "occurredAt");
             return;
         }
+        // One transfer dated far ahead would hide every later one of its wallet as an old repeat.
+        if (occurredAt.isAfter(clock.instant().plus(MAX_CLOCK_AHEAD))) {
+            log.warn("Transfer event {} discarded: occurredAt is in the future", eventId);
+            return;
+        }
         var burst = windows.record(walletId, eventId, occurredAt);
         if (burst.isPresent()) {
-            alerts.publish(burst.get());
+            try {
+                alerts.publish(eventId, burst.get());
+            } catch (AlertNotPublishedException ex) {
+                log.warn(
+                        "Fraud alert for transfer event {} not published, retrying: {}",
+                        eventId,
+                        ex.getCause() == null ? ex.getMessage() : ex.getCause().toString());
+                throw ex;
+            }
             windows.alerted(burst.get());
             log.info(
                     "Fraud alert {} for wallet {}: {}",

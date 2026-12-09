@@ -27,13 +27,15 @@ class EventContractTest {
     private final JsonMapper json = JsonMapper.builder().build();
 
     @Test
-    @DisplayName("F1, E4: the documented TransferCompleted is counted, and the alert follows the documented one")
+    @DisplayName(
+            "F1, F3, E4: the documented TransferCompleted is counted, and the alert it raises is the documented one")
     void documentedEvents() throws IOException {
         var transfer = example("TransferCompleted");
         var documentedAlert = example("FraudAlertTriggered");
         var at = Instant.parse(transfer.get("occurredAt").stringValue());
         var publisher = new RecordingPublisher();
-        var events = new TransferEvents(new TransferRateWindows(10, new MutableClock(at)), publisher, json);
+        var clock = new MutableClock(at);
+        var events = new TransferEvents(new TransferRateWindows(10, clock), publisher, json, clock);
 
         for (var i = 10; i >= 0; i--) {
             var copy = (ObjectNode) transfer.deepCopy();
@@ -48,12 +50,11 @@ class EventContractTest {
 
         var walletId =
                 UUID.fromString(transfer.get("payload").get("sourceWalletId").stringValue());
-        assertThat(publisher.published).containsExactly(new Burst(walletId, 11, at));
-        var alert = json.readTree(new KafkaAlertPublisher(null, json).alert(publisher.published.getFirst()));
+        assertThat(publisher.bursts()).containsExactly(new Burst(walletId, 11, at));
+        var published = publisher.published.getFirst();
+        var alert = json.readTree(
+                new KafkaAlertPublisher(null, json).alert(published.transferEventId(), published.burst()));
         assertThat(fields(alert)).isEqualTo(fields(documentedAlert));
-        assertThat(alert.get("eventId").stringValue()).matches("\\p{XDigit}{8}-\\p{XDigit}{4}-7.*");
-        ((ObjectNode) alert).remove("eventId");
-        ((ObjectNode) documentedAlert).remove("eventId");
         assertThat(alert).isEqualTo(documentedAlert);
     }
 

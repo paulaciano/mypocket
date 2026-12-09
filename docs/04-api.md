@@ -236,10 +236,15 @@ order inside a partition (E3).
   offset the first time, and commits a transfer's offset only after the alert it raised, if any, was
   published. An alert that cannot be published is retried (1 second, doubling up to 1 minute, with no
   limit) and the transfer is never skipped. A transfer event it cannot read (malformed, another type,
-  an unknown version, or without a valid `eventId`, `occurredAt` or `sourceWalletId`) is logged and
-  discarded (F5).
+  an unknown version, without a valid `eventId`, `occurredAt` or `sourceWalletId`, or with an
+  `occurredAt` more than 5 minutes ahead of the detector's clock) is logged and discarded (F5). Any
+  other failure while counting a transfer is logged as an error and the transfer is skipped, so one
+  event never stops the others.
 - fraud-detector raises the alerts of F1 with `requestedStatus` `DEBIT_BLOCKED`, `rule`
-  `TRANSFER_RATE` and a `detail` with the number of transfers in the window.
+  `TRANSFER_RATE` and a `detail` with the number of transfers in the window. The alert's `eventId` is
+  derived from the `eventId` of the transfer that raised it (a name-based UUID of
+  `FraudAlertTriggered:<transfer eventId>`), so an alert published again after a failed attempt
+  keeps its id and wallet-core ignores the repeat (E2).
 - `rule` is 1 to 50 uppercase letters, digits or `_`; `detail` is 1 to 120 characters without control,
   formatting or line separator characters. wallet-core records them as the reason of the status
   change (`TRANSFER_RATE: 11 transfers in 60 s`, W13). A `detail` outside its format does not stop
@@ -248,7 +253,7 @@ order inside a partition (E3).
 
 ```json
 {
-  "eventId": "01a2381f-a4f1-7f70-829a-a982c34054fa",
+  "eventId": "597b6bb9-9906-31d8-b4ac-cb8deb06c304",
   "type": "FraudAlertTriggered",
   "version": 1,
   "occurredAt": "2026-11-20T15:04:05.123456Z",

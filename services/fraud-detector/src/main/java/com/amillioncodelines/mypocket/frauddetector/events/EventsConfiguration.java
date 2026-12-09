@@ -19,14 +19,20 @@ class EventsConfiguration {
 
     @Bean
     TransferEvents transferEvents(TransferRateProperties rate, AlertPublisher alerts, JsonMapper json, Clock clock) {
-        return new TransferEvents(new TransferRateWindows(rate.maxTransfers(), clock), alerts, json);
+        return new TransferEvents(new TransferRateWindows(rate.maxTransfers(), clock), alerts, json, clock);
     }
 
-    /** An event whose alert cannot be published is retried, with no limit, before the next one is read. */
+    /**
+     * An event whose alert cannot be published is retried, with no limit, before the next one is read. Any other
+     * failure would repeat on every attempt: the error handler logs it at ERROR and goes on to the next event.
+     */
     @Bean
     DefaultErrorHandler retryUntilPublished() {
         var backOff = new ExponentialBackOff(FIRST_RETRY_MILLIS, 2);
         backOff.setMaxInterval(MAX_RETRY_MILLIS);
-        return new DefaultErrorHandler(backOff);
+        var handler = new DefaultErrorHandler(backOff);
+        handler.defaultFalse();
+        handler.addRetryableExceptions(AlertNotPublishedException.class);
+        return handler;
     }
 }

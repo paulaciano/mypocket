@@ -69,6 +69,33 @@ class FraudDetectorTest {
         }
     }
 
+    @Test
+    @DisplayName(
+            "F5: an event that cannot be counted is skipped, and the burst after it on the same partition is alerted")
+    void eventThatCannotBeCountedSkipped() throws Exception {
+        var wallet = UUID.randomUUID();
+        var start = Instant.parse("2026-12-09T13:00:00Z");
+        kafka.send(
+                        "wallet.transfers",
+                        wallet.toString(),
+                        transfer(wallet, Instant.parse("-1000000000-01-01T00:00:00Z")))
+                .get();
+        for (var i = 0; i < 11; i++) {
+            kafka.send("wallet.transfers", wallet.toString(), transfer(wallet, start.plusSeconds(i)))
+                    .get();
+        }
+
+        try (var consumer = alertsConsumer()) {
+            var alerts = new ArrayList<JsonNode>();
+            await().atMost(Duration.ofSeconds(30)).until(() -> {
+                alerts.addAll(poll(consumer, wallet));
+                return !alerts.isEmpty();
+            });
+            assertThat(alerts.getFirst().get("occurredAt").stringValue())
+                    .isEqualTo(start.plusSeconds(10).toString());
+        }
+    }
+
     private List<JsonNode> poll(KafkaConsumer<String, String> consumer, UUID wallet) {
         var found = new ArrayList<JsonNode>();
         for (var record : consumer.poll(Duration.ofSeconds(2))) {
@@ -79,7 +106,7 @@ class FraudDetectorTest {
         return found;
     }
 
-    private KafkaConsumer<String, String> alertsConsumer() {
+    KafkaConsumer<String, String> alertsConsumer() {
         var consumer = new KafkaConsumer<String, String>(
                 Map.of(
                         ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG,

@@ -116,17 +116,57 @@ class TransferRateWindowsTest {
     }
 
     @Test
-    @DisplayName("F4: a wallet that sent nothing for 60 seconds is forgotten")
+    @DisplayName("F4: a wallet not read for 60 seconds, whose latest transfer is 2 minutes older than the latest read,"
+            + " is forgotten")
     void idleWalletsForgotten() {
         send(wallet, seconds(0));
-        clock.advance(Duration.ofSeconds(59));
-        send(UUID.randomUUID(), seconds(59));
-        assertThat(windows.wallets()).isEqualTo(2);
+        clock.advance(Duration.ofSeconds(61));
+        send(UUID.randomUUID(), seconds(130));
+        assertThat(windows.wallets()).as("its transfer is not 2 minutes older").isEqualTo(2);
 
-        clock.advance(Duration.ofSeconds(2));
-        send(UUID.randomUUID(), seconds(61));
+        clock.advance(Duration.ofSeconds(61));
+        send(UUID.randomUUID(), seconds(131));
 
         assertThat(windows.wallets()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("F1, F4: a burst that spans an outage longer than the window still raises an alert")
+    void burstAcrossOutage() {
+        for (var i = 0; i < 6; i++) {
+            assertThat(send(wallet, seconds(i))).isEmpty();
+            clock.advance(Duration.ofSeconds(1));
+        }
+        clock.advance(Duration.ofMinutes(5));
+
+        var bursts = sendEverySecond(wallet, 6, 5);
+
+        assertThat(bursts).containsExactly(new Burst(wallet, 11, seconds(10)));
+    }
+
+    @Test
+    @DisplayName("F4: the wallets read while a backlog is caught up are kept, however far apart their times are")
+    void backlogWalletsKept() {
+        var other = UUID.randomUUID();
+        for (var i = 0; i < 10; i++) {
+            send(wallet, seconds(i));
+            send(other, seconds(3600 + i));
+            clock.advance(Duration.ofSeconds(10));
+        }
+
+        assertThat(send(wallet, seconds(10))).isPresent();
+    }
+
+    @Test
+    @DisplayName("F1: thousands of transfers of one wallet are counted in a moment")
+    void manyTransfersCountedQuickly() {
+        var started = System.nanoTime();
+
+        for (var i = 0; i < 5_000; i++) {
+            windows.record(wallet, UUID.randomUUID(), START.plusMillis(i * 24L));
+        }
+
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(2));
     }
 
     private List<Burst> sendEverySecond(UUID walletId, int from, int count) {

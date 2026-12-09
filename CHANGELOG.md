@@ -13,8 +13,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `TRANSFER_RATE`) when a wallet sends more than 10 transfers within any 60-second window
   (`mypocket.fraud.transfer-rate.max-transfers`). The window follows the time of each transfer,
   at most one alert is raised per wallet per window, and a repeated transfer event is counted once.
-- An alert that cannot be published is retried with backoff and its transfer is never skipped;
-  transfer events that cannot be read are logged and discarded.
+- An alert that cannot be published is retried with backoff, keeping its event id, and its transfer
+  is never skipped; each failed attempt is logged. Transfer events that cannot be read, or dated
+  more than 5 minutes ahead, are logged and discarded; any other failure is logged and skips only
+  that event.
 - fraud-detector in `docker compose`, with its own image built in CI.
 - Contract tests that check the detector's events against the examples of the API design.
 - README step to trigger the fraud detector, and how to run it from the sources.
@@ -23,7 +25,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The API design shows complete `TransferCompleted` and `FraudAlertTriggered` examples, and how
   fraud-detector reads and publishes them.
-- The wallet-core image build also copies the fraud-detector pom, which the root pom now lists.
+- Each image builds only its own module's pom, without the root aggregator.
 
 ## [0.6.0] - 2026-12-04
 

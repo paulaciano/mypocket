@@ -163,9 +163,9 @@ The balance of a wallet is `sum(CREDIT) − sum(DEBIT)` of its entries.
 ### Fraud (F)
 - **F1** The fraud detector raises an alert asking for `DEBIT_BLOCKED` when a wallet sends more than N transfers within any 60-second window (N configurable, default 10): with N = 10, the 11th transfer raises it. The window is measured with the time of each transfer, not when the detector reads it, so transfers read together after an outage count when they happened, and a burst read late still raises an alert. Each wallet is counted on its own, so the ARS and USD wallets of one customer are counted apart.
 - **F2** Only one alert is raised per wallet per window: after an alert, the next one for the same wallet needs a transfer at least 60 seconds later (by transfer time) that again completes more than N within a window.
-- **F3** Processing the same transfer event twice does not count it twice. An alert that cannot be published is retried until it is, and the transfer is not skipped meanwhile.
-- **F4** The detector keeps its windows in memory. After a restart the windows start empty. A wallet that sent nothing for 60 seconds is forgotten.
-- **F5** A transfer event that cannot be read (malformed, another type, an unknown version, or without a valid event id, time or sender wallet) is logged with its event id and discarded; it counts for nothing.
+- **F3** Processing the same transfer event twice does not count it twice. An alert that cannot be published is retried until it is, with the same event id, and the transfer is not skipped meanwhile.
+- **F4** The detector keeps its windows in memory. After a restart the windows start empty. A wallet is forgotten once nothing of it was read for 60 seconds and its latest transfer is more than 2 minutes older than the latest transfer read; while no transfers arrive, as during an outage, nothing is forgotten.
+- **F5** A transfer event that cannot be read (malformed, another type, an unknown version, without a valid event id, time or sender wallet, or with a time more than 5 minutes ahead of the detector's clock) is logged with its event id and discarded; it counts for nothing and does not stop the following events.
 
 ### Events (E)
 - **E1** Each completed transfer emits a `TransferCompleted` event, written in the same transaction as the transfer.
