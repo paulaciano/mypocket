@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: fraud-detector
+  kafka:
+    bootstrap-servers: ${MYPOCKET_KAFKA_BOOTSTRAP_SERVERS}
+    producer:
+      acks: all
+      properties:
+        # A send to an unreachable broker fails within seconds, and the event is retried with backoff.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+    consumer:
+      group-id: fraud-detector
+      # Transfers published before the detector first joined the group are counted too.
+      auto-offset-reset: earliest
+    listener:
+      # The offset of a transfer is committed once its alert, if any, was published.
+      ack-mode: record
+
+logging:
+  level:
+    # While Kafka is down, or before wallet-core created the topics, Kafka's clients log every attempt.
+    org.apache.kafka.clients.NetworkClient: error
+    org.apache.kafka.clients.Metadata: warn
+    org.apache.kafka.clients.FetchSessionHandler: warn
+    org.springframework.kafka.support.LoggingProducerListener: off
+
+mypocket:
+  fraud:
+    transfer-rate:
+      # F1: more transfers than this within 60 seconds raise an alert.
+      max-transfers: 10

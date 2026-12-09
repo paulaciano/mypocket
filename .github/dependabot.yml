@@ -27,7 +27,9 @@ updates:
       include: scope
 
   - package-ecosystem: docker
-    directory: /services/wallet-core
+    directories:
+      - /services/wallet-core
+      - /services/fraud-detector
     schedule:
       interval: cron
       cronjob: "0 6 * * 1,4"

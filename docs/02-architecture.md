@@ -92,6 +92,18 @@ Each feature owns its data. Other features may read and lock it through its repo
 only the owner changes it: only `wallet` creates wallets and changes their status, and only `ledger`
 writes ledger entries and balances.
 
+## fraud-detector internal structure
+
+```
+com.amillioncodelines.mypocket.frauddetector
+├── rate/        # sliding windows of each wallet's transfers, in memory (F1–F4)
+├── events/      # Kafka consumer of transfer events, publisher of fraud alerts (F5)
+└── config/      # clock
+```
+
+One consumer thread reads all the partitions of `wallet.transfers`, so the windows are not shared
+between threads. A transfer's offset is committed after the alert it raised, if any, was published.
+
 ## Money movement flow (P2P transfer)
 
 ```mermaid

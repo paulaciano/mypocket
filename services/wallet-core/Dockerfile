@@ -7,13 +7,14 @@ RUN apt-get update \
 WORKDIR /workspace
 # Maven and the dependencies get their own layer, rebuilt only when a pom changes: CI caches it, so
 # it does not download from Maven Central on every build.
-COPY mvnw pom.xml ./
+# Only this module's pom: its parent is Spring Boot's, so the root aggregator and the other service are not needed.
+COPY mvnw ./
 COPY .mvn .mvn
 COPY services/wallet-core/pom.xml services/wallet-core/pom.xml
-RUN ./mvnw -B -q -pl services/wallet-core dependency:go-offline
+RUN ./mvnw -B -q -f services/wallet-core/pom.xml dependency:go-offline
 COPY services/wallet-core/src services/wallet-core/src
 # Tests and checks run in CI before the image is built; here we only package, offline.
-RUN ./mvnw -B -q -o -pl services/wallet-core package -DskipTests -Dspotless.check.skip=true -Djacoco.skip=true
+RUN ./mvnw -B -q -o -f services/wallet-core/pom.xml package -DskipTests -Dspotless.check.skip=true -Djacoco.skip=true
 
 FROM eclipse-temurin:25.0.5.1_2-jre-noble
 RUN useradd --system --uid 10001 --no-create-home app

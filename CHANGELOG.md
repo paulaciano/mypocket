@@ -4,6 +4,29 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-09
+
+### Added
+
+- fraud-detector, a second service with no database that reads `TransferCompleted` from
+  `wallet.transfers` and publishes a `FraudAlertTriggered` asking for `DEBIT_BLOCKED` (rule
+  `TRANSFER_RATE`) when a wallet sends more than 10 transfers within any 60-second window
+  (`mypocket.fraud.transfer-rate.max-transfers`). The window follows the time of each transfer,
+  at most one alert is raised per wallet per window, and a repeated transfer event is counted once.
+- An alert that cannot be published is retried with backoff, keeping its event id, and its transfer
+  is never skipped; each failed attempt is logged. Transfer events that cannot be read, or dated
+  more than 5 minutes ahead, are logged and discarded; any other failure is logged and skips only
+  that event.
+- fraud-detector in `docker compose`, with its own image built in CI.
+- Contract tests that check the detector's events against the examples of the API design.
+- README step to trigger the fraud detector, and how to run it from the sources.
+
+### Changed
+
+- The API design shows complete `TransferCompleted` and `FraudAlertTriggered` examples, and how
+  fraud-detector reads and publishes them.
+- Each image builds only its own module's pom, without the root aggregator.
+
 ## [0.6.0] - 2026-12-04
 
 ### Added
@@ -188,6 +211,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Startup refuses missing secrets or example values outside the development and test profiles.
 - Personal data stays out of logs and identifiers.
 
+[0.7.0]: https://github.com/paulaciano/mypocket/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/paulaciano/mypocket/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/paulaciano/mypocket/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/paulaciano/mypocket/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/paulaciano/mypocket/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/paulaciano/mypocket/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/paulaciano/mypocket/releases/tag/v0.1.0

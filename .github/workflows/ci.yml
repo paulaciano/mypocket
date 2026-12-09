@@ -42,5 +42,15 @@ jobs:
           file: services/wallet-core/Dockerfile
           tags: mypocket/wallet-core:ci
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=wallet-core
+          cache-to: type=gha,mode=max,scope=wallet-core
+
+      - name: Build fraud-detector image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: services/fraud-detector/Dockerfile
+          tags: mypocket/fraud-detector:ci
+          push: false
+          cache-from: type=gha,scope=fraud-detector
+          cache-to: type=gha,mode=max,scope=fraud-detector
