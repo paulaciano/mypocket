@@ -218,8 +218,13 @@ wallet-core publishes:
 | `mypocket.transfer.rejected` | Counter | `reason` | O2 |
 | `mypocket.withdrawal.rejected` | Counter | `reason` | O2 |
 | `mypocket.idempotency.replayed` | Counter | `operation` (`TRANSFER`, `WITHDRAWAL`) | O3 |
+| `mypocket.outbox.pending` | Gauge | none | O5 |
+| `mypocket.outbox.pending.age` | Gauge, in seconds: age of the oldest | none | O5 |
+| `mypocket.withdrawal.pending` | Gauge | none | O6 |
+| `mypocket.withdrawal.pending.age` | Gauge, in seconds: age of the oldest | none | O6 |
 
-Prometheus names use underscores and a suffix, for example `mypocket_transfer_rejected_total`.
+Prometheus names use underscores and a suffix, for example `mypocket_transfer_rejected_total` or
+`mypocket_outbox_pending_age_seconds`.
 
 ## Events (Kafka)
 

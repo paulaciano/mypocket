@@ -18,10 +18,12 @@ import com.amillioncodelines.mypocket.walletcore.user.application.RegistrationSe
 import com.amillioncodelines.mypocket.walletcore.wallet.application.SystemWallets;
 import com.amillioncodelines.mypocket.walletcore.wallet.domain.SystemPurpose;
 import com.amillioncodelines.mypocket.walletcore.wallet.domain.Wallet;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.TopicPartition;
@@ -76,6 +78,9 @@ class EventRelayTest {
     @Autowired
     SwitchableEventPublisher publisher;
 
+    @Autowired
+    MeterRegistry meters;
+
     @AfterEach
     void kafkaBack() {
         publisher.failing(false);
@@ -127,6 +132,26 @@ class EventRelayTest {
         assertThat(records)
                 .extracting(record -> payload(record).get("amount").asString())
                 .containsExactly("1.00", "2.00");
+    }
+
+    @Test
+    @DisplayName("O5: the events waiting to be published and the age of the oldest are read from the database")
+    void countsPendingEvents() throws Exception {
+        var ana = register();
+        var bruno = register();
+        fund(ars(ana), "10.00");
+        publisher.failing(true);
+
+        transfer(ana, ars(bruno), "1.00");
+        jdbc.update(
+                "update outbox_events set created_at = created_at - interval '1 hour' where aggregate_key = ?",
+                ars(ana).id());
+        assertThat(pendingEvents()).isGreaterThanOrEqualTo(1);
+        assertThat(oldestPendingEventAge(TimeUnit.MINUTES)).isGreaterThanOrEqualTo(60);
+
+        publisher.failing(false);
+        await().atMost(WAIT).until(this::pendingEvents, pending -> pending == 0);
+        assertThat(oldestPendingEventAge(TimeUnit.MINUTES)).isZero();
     }
 
     @Test
@@ -198,6 +223,14 @@ class EventRelayTest {
 
     private JsonNode payload(ConsumerRecord<String, String> record) {
         return json.readTree(record.value()).get("payload");
+    }
+
+    private double pendingEvents() {
+        return meters.get("mypocket.outbox.pending").gauge().value();
+    }
+
+    private double oldestPendingEventAge(TimeUnit unit) {
+        return meters.get("mypocket.outbox.pending.age").timeGauge().value(unit);
     }
 
     private long pendingOf(Wallet wallet) {

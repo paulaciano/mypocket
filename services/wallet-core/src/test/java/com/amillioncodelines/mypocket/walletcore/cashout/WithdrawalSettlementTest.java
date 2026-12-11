@@ -25,11 +25,13 @@ import com.amillioncodelines.mypocket.walletcore.wallet.application.SystemWallet
 import com.amillioncodelines.mypocket.walletcore.wallet.domain.SystemPurpose;
 import com.amillioncodelines.mypocket.walletcore.wallet.infrastructure.WalletRepository;
 import com.jayway.jsonpath.JsonPath;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -83,6 +85,9 @@ class WithdrawalSettlementTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    MeterRegistry meters;
 
     @Test
     @DisplayName("CO6, CO7: a completed withdrawal moves its money from WITHDRAWALS_IN_TRANSIT to EXTERNAL")
@@ -222,6 +227,23 @@ class WithdrawalSettlementTest {
     }
 
     @Test
+    @DisplayName(
+            "O6: the withdrawals waiting for their settlement and the age of the oldest are read from the database")
+    void countsPendingWithdrawals() throws Exception {
+        var customer = customer("100.00");
+        var before = pendingWithdrawals();
+
+        var id = withdraw(customer, "30.00");
+        jdbc.update("update withdrawals set created_at = created_at - interval '30 days' where id = ?", id);
+        assertThat(pendingWithdrawals()).isEqualTo(before + 1);
+        assertThat(oldestPendingWithdrawalAge(TimeUnit.DAYS)).isGreaterThanOrEqualTo(30);
+
+        settle(id, "COMPLETED", "PAY-O6").andExpect(status().isOk());
+        assertThat(pendingWithdrawals()).isEqualTo(before);
+        assertThat(oldestPendingWithdrawalAge(TimeUnit.DAYS)).isLessThan(30);
+    }
+
+    @Test
     @DisplayName("CO6, S5: settlements need a valid signature, a known withdrawal and a valid outcome and reference")
     void rejectsInvalidSettlements() throws Exception {
         var customer = customer("100.00");
@@ -297,6 +319,14 @@ class WithdrawalSettlementTest {
         return """
                 {"withdrawalId": "%s", "outcome": "%s", "reference": "%s"}
                 """.formatted(withdrawalId, outcome, reference);
+    }
+
+    private double pendingWithdrawals() {
+        return meters.get("mypocket.withdrawal.pending").gauge().value();
+    }
+
+    private double oldestPendingWithdrawalAge(TimeUnit unit) {
+        return meters.get("mypocket.withdrawal.pending.age").timeGauge().value(unit);
     }
 
     private long settlementsOf(UUID withdrawalId) {
