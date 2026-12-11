@@ -13,3 +13,7 @@ springdoc:
     enabled: true
   swagger-ui:
     enabled: true
+# Running from the sources, the management port is on the developer machine itself (S12).
+management:
+  server:
+    address: 127.0.0.1

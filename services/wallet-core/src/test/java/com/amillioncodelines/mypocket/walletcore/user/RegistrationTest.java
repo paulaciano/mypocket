@@ -261,7 +261,7 @@ class RegistrationTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
-        mockMvc.perform(get("/actuator/health")).andExpect(status().isOk());
+        mockMvc.perform(get("/readyz")).andExpect(status().isOk());
     }
 
     private ResultActions register(String email, String password) throws Exception {

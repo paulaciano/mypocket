@@ -19,6 +19,7 @@ import com.amillioncodelines.mypocket.walletcore.wallet.application.WalletCannot
 import com.amillioncodelines.mypocket.walletcore.wallet.application.WalletCannotSendException;
 import com.amillioncodelines.mypocket.walletcore.wallet.application.WalletNotFoundException;
 import com.amillioncodelines.mypocket.walletcore.wallet.infrastructure.WalletRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
@@ -30,6 +31,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class Transfers {
 
+    private static final String REJECTED_METRIC = "mypocket.transfer.rejected";
     private static final Logger log = LoggerFactory.getLogger(Transfers.class);
 
     /** What identifies a transfer request (I4): parsed values, the amount with scale 2. */
@@ -42,6 +44,7 @@ public class Transfers {
     private final OperationLimits limits;
     private final RejectedOperations rejectedOperations;
     private final Outbox outbox;
+    private final MeterRegistry meters;
 
     Transfers(
             Idempotency idempotency,
@@ -49,13 +52,15 @@ public class Transfers {
             WalletRepository wallets,
             OperationLimits limits,
             RejectedOperations rejectedOperations,
-            Outbox outbox) {
+            Outbox outbox,
+            MeterRegistry meters) {
         this.idempotency = idempotency;
         this.ledger = ledger;
         this.wallets = wallets;
         this.limits = limits;
         this.rejectedOperations = rejectedOperations;
         this.outbox = outbox;
+        this.meters = meters;
     }
 
     public Idempotency.Response send(UUID userId, String idempotencyKey, Command command) {
@@ -76,6 +81,7 @@ public class Transfers {
                     userId,
                     command.sourceWalletId(),
                     command.destinationAccountNumber());
+            meters.counter(REJECTED_METRIC, "reason", rejection.code()).increment();
             // The currency lookup runs inside record(), so its failure cannot replace the rejection (R1).
             rejectedOperations.record(now -> RejectedOperation.transfer(
                     rejection.code(),

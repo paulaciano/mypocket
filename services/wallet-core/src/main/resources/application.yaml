@@ -64,14 +64,19 @@ springdoc:
     enabled: false
 
 management:
+  server:
+    # S12: metrics and health live on this port, which compose.yaml does not publish.
+    port: 8081
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,prometheus
   endpoint:
     health:
       probes:
         enabled: true
+        # /livez and /readyz on the API port.
+        add-additional-paths: true
 
 mypocket:
   limits:

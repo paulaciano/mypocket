@@ -180,6 +180,12 @@ The balance of a wallet is `sum(CREDIT) − sum(DEBIT)` of its entries.
 - **R2** Rejected operations move no money, are not part of the ledger, and are never updated or deleted.
 - **R3** Requests rejected before reaching the business rules (invalid signature, malformed or invalid body, missing authentication or idempotency key) are not recorded. Transfer descriptions are never recorded.
 
+### Observability (O)
+- **O1** Every money movement is counted, with its amount, in the `mypocket.transactions.amount` metric by transaction type and currency, once its database transaction commits: an operation that rolls back or repeats an earlier one counts nothing. Metric amounts are approximate (floating point); the exact figures are always those of the ledger.
+- **O2** Every transfer and withdrawal rejected by a business rule is counted by reason in the `mypocket.transfer.rejected` and `mypocket.withdrawal.rejected` metrics. They count what R1 records; cash-ins have their own metric (CI7).
+- **O3** Every request answered with the stored response of an earlier one (I3, I5) is counted by operation in the `mypocket.idempotency.replayed` metric, and logged with the user id, never with the key, so that a client that retries too much can be noticed and found.
+- **O4** Metrics never carry identifiers (users, wallets, account numbers, references, idempotency keys) or personal data: their labels only take values from small fixed sets, such as a currency or a rejection reason.
+
 ## Configuration defaults
 
 | Setting | ARS | USD |

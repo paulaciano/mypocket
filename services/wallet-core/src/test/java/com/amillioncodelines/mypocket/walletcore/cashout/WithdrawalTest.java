@@ -22,6 +22,7 @@ import com.amillioncodelines.mypocket.walletcore.wallet.domain.SystemPurpose;
 import com.amillioncodelines.mypocket.walletcore.wallet.domain.Wallet;
 import com.amillioncodelines.mypocket.walletcore.wallet.infrastructure.WalletRepository;
 import com.jayway.jsonpath.JsonPath;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -75,6 +76,9 @@ class WithdrawalTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    MeterRegistry meters;
 
     @Test
     @DisplayName("CO1, CO5: a withdrawal is accepted as PENDING and its money moves to WITHDRAWALS_IN_TRANSIT at once")
@@ -416,6 +420,22 @@ class WithdrawalTest {
                 .andExpect(jsonPath("$.code").value("WITHDRAWAL_NOT_FOUND"));
     }
 
+    @Test
+    @DisplayName("O2: rejected withdrawals are counted by reason; accepted ones and requests with a reused key are not")
+    void countsRejectedWithdrawals() throws Exception {
+        var ana = register();
+        fund(ars(ana), "10.00");
+        var before = rejections("INSUFFICIENT_FUNDS");
+
+        withdraw(ana, newKey(), ars(ana).id(), "11.00", DESTINATION).andExpect(status().isUnprocessableContent());
+        var key = newKey();
+        withdraw(ana, key, ars(ana).id(), "1.00", DESTINATION).andExpect(status().isAccepted());
+        withdraw(ana, key, ars(ana).id(), "2.00", DESTINATION).andExpect(status().isConflict());
+
+        assertThat(rejections("INSUFFICIENT_FUNDS")).isEqualTo(before + 1);
+        assertThat(rejections("IDEMPOTENCY_KEY_REUSED")).isZero();
+    }
+
     private ResultActions withdraw(Registration user, String key, UUID walletId, String amount, String destination)
             throws Exception {
         return mockMvc.perform(post("/api/v1/wallets/" + walletId + "/withdrawals")
@@ -461,6 +481,13 @@ class WithdrawalTest {
 
     private long withdrawalsOf(Wallet wallet) {
         return jdbc.queryForObject("select count(*) from withdrawals where wallet_id = ?", Long.class, wallet.id());
+    }
+
+    private double rejections(String reason) {
+        var counter = meters.find("mypocket.withdrawal.rejected")
+                .tag("reason", reason)
+                .counter();
+        return counter == null ? 0 : counter.count();
     }
 
     private Registration register() {

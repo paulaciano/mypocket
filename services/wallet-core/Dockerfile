@@ -21,5 +21,6 @@ RUN useradd --system --uid 10001 --no-create-home app
 WORKDIR /app
 COPY --from=build /workspace/services/wallet-core/target/wallet-core-*.jar app.jar
 USER 10001
-EXPOSE 8080
+# 8081: metrics and health, for the internal network only (S12).
+EXPOSE 8080 8081
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

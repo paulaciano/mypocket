@@ -18,6 +18,7 @@ import com.amillioncodelines.mypocket.walletcore.wallet.application.SystemWallet
 import com.amillioncodelines.mypocket.walletcore.wallet.domain.SystemPurpose;
 import com.amillioncodelines.mypocket.walletcore.wallet.domain.Wallet;
 import com.amillioncodelines.mypocket.walletcore.wallet.infrastructure.WalletRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Map;
@@ -27,11 +28,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 @IntegrationTest
+@ExtendWith(OutputCaptureExtension.class)
 class IdempotencyTest {
 
     @Autowired
@@ -52,6 +57,9 @@ class IdempotencyTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    MeterRegistry meters;
+
     private final AtomicInteger executions = new AtomicInteger();
 
     @Test
@@ -69,6 +77,28 @@ class IdempotencyTest {
         assertThat(second.body()).isEqualTo(first.body());
         assertThat(executions).hasValue(1);
         assertThat(balance(user)).isEqualByComparingTo("10.00");
+    }
+
+    @Test
+    @DisplayName("O3: repeated requests are counted by operation and logged with the user, never with the key")
+    void countsReplays(CapturedOutput output) {
+        var user = register();
+        var key = newKey();
+        var replays = meters.get("mypocket.idempotency.replayed")
+                .tag("operation", "TRANSFER")
+                .counter();
+        var before = replays.count();
+
+        credit(user, key, "10.00");
+        assertThat(replays.count()).isEqualTo(before);
+        credit(user, key, "10.00");
+        credit(user, key, "10.00");
+        assertThatThrownBy(() -> credit(user, key, "11.00")).isInstanceOf(IdempotencyKeyReusedException.class);
+
+        assertThat(replays.count()).isEqualTo(before + 2);
+        assertThat(output)
+                .contains("operation=TRANSFER, userId=" + user.user().id())
+                .doesNotContain(key);
     }
 
     @Test

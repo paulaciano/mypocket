@@ -18,6 +18,7 @@ import com.amillioncodelines.mypocket.walletcore.wallet.application.WalletCannot
 import com.amillioncodelines.mypocket.walletcore.wallet.application.WalletNotFoundException;
 import com.amillioncodelines.mypocket.walletcore.wallet.domain.SystemPurpose;
 import com.amillioncodelines.mypocket.walletcore.wallet.infrastructure.WalletRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -34,6 +35,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class Withdrawals {
 
+    private static final String REJECTED_METRIC = "mypocket.withdrawal.rejected";
     private static final Logger log = LoggerFactory.getLogger(Withdrawals.class);
 
     /** What identifies a withdrawal request (I4): parsed values, the amount with scale 2. */
@@ -49,6 +51,7 @@ public class Withdrawals {
     private final Clock clock;
     private final ZoneId platformZone;
     private final ApplicationEventPublisher events;
+    private final MeterRegistry meters;
 
     Withdrawals(
             Idempotency idempotency,
@@ -60,7 +63,8 @@ public class Withdrawals {
             RejectedOperations rejectedOperations,
             Clock clock,
             @Value("${mypocket.time-zone}") ZoneId platformZone,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            MeterRegistry meters) {
         this.idempotency = idempotency;
         this.ledger = ledger;
         this.wallets = wallets;
@@ -71,6 +75,7 @@ public class Withdrawals {
         this.clock = clock;
         this.platformZone = platformZone;
         this.events = events;
+        this.meters = meters;
     }
 
     public Idempotency.Response request(UUID userId, String idempotencyKey, Command command) {
@@ -91,6 +96,7 @@ public class Withdrawals {
                     rejection.code(),
                     userId,
                     command.walletId());
+            meters.counter(REJECTED_METRIC, "reason", rejection.code()).increment();
             rejectedOperations.record(now -> RejectedOperation.withdrawal(
                     rejection.code(),
                     userId,

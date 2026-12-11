@@ -197,8 +197,29 @@ X-Provider-Signature: sha256=…
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/actuator/health` | Liveness and readiness. |
-| GET | `/actuator/prometheus` | Metrics (internal network only). |
+| GET | `/livez` | Whether the application is alive. Public. |
+| GET | `/readyz` | Whether it accepts requests. Public. |
+
+Metrics and the complete health check are served on a separate management port, `8081`, reachable only
+inside the Docker network (S12):
+
+| Method | Path (port `8081`) | Description |
+|---|---|---|
+| GET | `/actuator/health` | Health, including the database. |
+| GET | `/actuator/prometheus` | Metrics in the Prometheus format. |
+
+Besides the standard metrics of Spring Boot (HTTP requests, JVM, database connections, Kafka clients),
+wallet-core publishes:
+
+| Metric | Type | Labels | Rules |
+|---|---|---|---|
+| `mypocket.transactions.amount` | Count and total amount | `type` (the ledger transaction type), `currency` | O1 |
+| `mypocket.cashin.rejected` | Counter | `reason` (the error code) | CI7 |
+| `mypocket.transfer.rejected` | Counter | `reason` | O2 |
+| `mypocket.withdrawal.rejected` | Counter | `reason` | O2 |
+| `mypocket.idempotency.replayed` | Counter | `operation` (`TRANSFER`, `WITHDRAWAL`) | O3 |
+
+Prometheus names use underscores and a suffix, for example `mypocket_transfer_rejected_total`.
 
 ## Events (Kafka)
 

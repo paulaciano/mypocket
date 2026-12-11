@@ -82,7 +82,7 @@ The first run takes a few minutes, because it builds the services and downloads 
 platform is ready when the log shows `Started WalletCoreApplication` (and `Started FraudDetectorApplication`); check it from another terminal:
 
 ```bash
-curl localhost:8080/actuator/health   # {"groups":["liveness","readiness"],"status":"UP"}
+curl localhost:8080/readyz   # {"status":"UP"}
 ```
 
 The platform starts with the development profile, which uses example credentials only and creates a
@@ -92,7 +92,7 @@ The platform starts with the development profile, which uses example credentials
 |---|---|
 | Swagger UI | http://localhost:8080/swagger-ui.html |
 | OpenAPI specification | http://localhost:8080/v3/api-docs |
-| Health | http://localhost:8080/actuator/health |
+| Health | http://localhost:8080/readyz |
 
 ### 3. Try the API from the terminal
 
@@ -289,7 +289,7 @@ On Windows, use `mvnw.cmd`. If the whole platform is running, stop it first with
 | Symptom | Cause and fix |
 |---------|---------------|
 | `Cannot connect to the Docker daemon` | Docker is not running. Open Docker Desktop (or start the service) and check with `docker info`. |
-| `port is already allocated` or `Address already in use` | Another process uses port `5432`, `8080` or `9094`, for example a locally installed PostgreSQL. Stop it before starting. |
+| `port is already allocated` or `Address already in use` | Another process uses port `5432`, `8080` or `9094` (or `8081`, when running from the sources), for example a locally installed PostgreSQL. Stop it before starting. |
 | `release version 25 not supported`, or another Java version error | Another JDK is active. Install JDK 25 and check with `java -version`; if you have several, set `JAVA_HOME` to point to 25. |
 | `401 UNAUTHORIZED` | The token is missing or expired. Log in again. |
 | `403 FORBIDDEN` | The token belongs to the other role: administrators cannot use customer endpoints, and customers cannot use `/admin`. |
