@@ -3,6 +3,7 @@ package com.amillioncodelines.mypocket.walletcore.ledger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.Assertions.within;
 
 import com.amillioncodelines.mypocket.walletcore.IntegrationTest;
 import com.amillioncodelines.mypocket.walletcore.ledger.application.CurrencyMismatchException;
@@ -20,6 +21,7 @@ import com.amillioncodelines.mypocket.walletcore.wallet.application.SystemWallet
 import com.amillioncodelines.mypocket.walletcore.wallet.domain.SystemPurpose;
 import com.amillioncodelines.mypocket.walletcore.wallet.domain.Wallet;
 import com.amillioncodelines.mypocket.walletcore.wallet.infrastructure.WalletRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
@@ -57,6 +59,9 @@ class LedgerTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    MeterRegistry meters;
+
     @Test
     @DisplayName("L1: a movement is one transaction with a debit and a credit of the same amount")
     void movementIsBalanced() {
@@ -73,6 +78,28 @@ class LedgerTest {
                         tuple(external, EntryDirection.DEBIT, new BigDecimal("1500.50")),
                         tuple(ars.id(), EntryDirection.CREDIT, new BigDecimal("1500.50")));
         assertThat(balance(ars.id())).isEqualByComparingTo("1500.50");
+    }
+
+    @Test
+    @DisplayName("O1: a movement is counted with its amount, by type and currency, only once it commits")
+    void movementIsCounted() {
+        var usd = customerWallet(Currency.USD);
+        var external = systemWallets.id(SystemPurpose.EXTERNAL, Currency.USD);
+        var cashIns = meters.get("mypocket.transactions.amount")
+                .tags("type", "CASH_IN", "currency", "USD")
+                .summary();
+        var count = cashIns.count();
+        var total = cashIns.totalAmount();
+
+        tx.executeWithoutResult(status -> {
+            ledger.move(TransactionType.CASH_IN, Money.of("7.00", Currency.USD), null, external, usd.id());
+            status.setRollbackOnly();
+        });
+        assertThat(cashIns.count()).isEqualTo(count);
+
+        move(TransactionType.CASH_IN, "12.50", Currency.USD, external, usd.id());
+        assertThat(cashIns.count()).isEqualTo(count + 1);
+        assertThat(cashIns.totalAmount()).isCloseTo(total + 12.50, within(0.001));
     }
 
     @Test

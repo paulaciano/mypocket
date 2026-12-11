@@ -52,7 +52,7 @@ class PublicEndpointsTest {
                                 {"email": "user-%s@example.com", "password": "secret-pass"}
                                 """.formatted(UUID.randomUUID())))
                 .andExpect(status().isCreated());
-        mockMvc.perform(get("/actuator/health").header(HttpHeaders.AUTHORIZATION, STALE_TOKEN))
+        mockMvc.perform(get("/readyz").header(HttpHeaders.AUTHORIZATION, STALE_TOKEN))
                 .andExpect(status().isOk());
     }
 

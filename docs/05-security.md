@@ -48,8 +48,9 @@
 
 ## Network exposure
 
-- **S12** `/actuator/prometheus` and the other actuator endpoints except `health` are not exposed
-  outside the Docker network in `compose.yaml`.
+- **S12** Metrics and health (`/actuator/prometheus`, `/actuator/health`) are served without
+  authentication on a separate management port that `compose.yaml` does not publish outside the Docker
+  network; no other actuator endpoint is enabled. The public port only answers `/livez` and `/readyz`.
 - **S13** The OpenAPI description and Swagger UI are served only in the development profile.
 
 ## Supply chain

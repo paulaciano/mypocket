@@ -24,6 +24,7 @@ import com.amillioncodelines.mypocket.walletcore.wallet.domain.SystemPurpose;
 import com.amillioncodelines.mypocket.walletcore.wallet.domain.Wallet;
 import com.amillioncodelines.mypocket.walletcore.wallet.infrastructure.WalletRepository;
 import com.jayway.jsonpath.JsonPath;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -68,6 +69,9 @@ class TransferTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    MeterRegistry meters;
 
     @Test
     @DisplayName("T1, T6: a customer sends money from one of their wallets to an account number; both balances change")
@@ -473,6 +477,27 @@ class TransferTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    @DisplayName("O2: rejected transfers are counted by reason; accepted ones and requests with a reused key are not")
+    void countsRejectedTransfers() throws Exception {
+        var ana = register();
+        var bruno = register();
+        fund(ars(ana), "10.00");
+        var insufficientFunds = rejections("INSUFFICIENT_FUNDS");
+        var unknownAccount = rejections("UNKNOWN_ACCOUNT_NUMBER");
+
+        send(ana, newKey(), ars(ana).id(), ars(bruno).accountNumber(), "11.00", null)
+                .andExpect(status().isUnprocessableContent());
+        send(ana, newKey(), ars(ana).id(), "1000000009", "1.00", null).andExpect(status().isUnprocessableContent());
+        var key = newKey();
+        send(ana, key, ars(ana).id(), ars(bruno).accountNumber(), "1.00", null).andExpect(status().isCreated());
+        send(ana, key, ars(ana).id(), ars(bruno).accountNumber(), "2.00", null).andExpect(status().isConflict());
+
+        assertThat(rejections("INSUFFICIENT_FUNDS")).isEqualTo(insufficientFunds + 1);
+        assertThat(rejections("UNKNOWN_ACCOUNT_NUMBER")).isEqualTo(unknownAccount + 1);
+        assertThat(rejections("IDEMPOTENCY_KEY_REUSED")).isZero();
+    }
+
     private ResultActions send(
             Registration user, String key, UUID sourceWalletId, String destination, String amount, String description)
             throws Exception {
@@ -502,6 +527,12 @@ class TransferTest {
 
     private void setStatus(Wallet wallet, String status) {
         jdbc.update("update wallets set status = ? where id = ?", status, wallet.id());
+    }
+
+    private double rejections(String reason) {
+        var counter =
+                meters.find("mypocket.transfer.rejected").tag("reason", reason).counter();
+        return counter == null ? 0 : counter.count();
     }
 
     private Registration register() {

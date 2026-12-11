@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,18 +31,21 @@ public class Ledger {
     private final LedgerEntryRepository entries;
     private final EntityManager entityManager;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     Ledger(
             WalletRepository wallets,
             LedgerTransactionRepository transactions,
             LedgerEntryRepository entries,
             EntityManager entityManager,
-            Clock clock) {
+            Clock clock,
+            ApplicationEventPublisher events) {
         this.wallets = wallets;
         this.transactions = transactions;
         this.entries = entries;
         this.entityManager = entityManager;
         this.clock = clock;
+        this.events = events;
     }
 
     /** L1, L4: status rules belong to the caller. */
@@ -85,6 +89,7 @@ public class Ledger {
                 transactions.saveAndFlush(new LedgerTransaction(type, money, externalReference, description, now));
         entries.save(new LedgerEntry(transaction.id(), from.id(), EntryDirection.DEBIT, money.amount(), now));
         entries.save(new LedgerEntry(transaction.id(), to.id(), EntryDirection.CREDIT, money.amount(), now));
+        events.publishEvent(new MoneyMoved(type, money));
         return transaction;
     }
 

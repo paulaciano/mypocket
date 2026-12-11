@@ -49,7 +49,7 @@ class LedgerTimestampTest {
     @DisplayName("CI2: a posted transaction has the same timestamp when it is read back (clocks with nanoseconds)")
     void timestampSurvivesStorage() {
         var clock = Clock.fixed(Instant.parse("2026-11-26T12:00:00.123456789Z"), ZoneOffset.UTC);
-        var ledger = new Ledger(wallets, transactions, entries, entityManager, clock);
+        var ledger = new Ledger(wallets, transactions, entries, entityManager, clock, event -> {});
         var wallet = registrationService
                 .registerCustomer("timestamp-" + UUID.randomUUID() + "@example.com", "secret-pass")
                 .wallets()

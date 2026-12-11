@@ -18,7 +18,7 @@ class WalletCoreApplicationTests {
     @Test
     @DisplayName("starts against PostgreSQL, applies migrations and reports healthy")
     void healthIsUp() throws Exception {
-        mockMvc.perform(get("/actuator/health"))
+        mockMvc.perform(get("/readyz"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
     }
