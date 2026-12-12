@@ -78,7 +78,7 @@ class ManagementPortTest {
     }
 
     @Test
-    @DisplayName("O1, O3, O4: the published metrics carry no identifier of a user, a wallet or an operation")
+    @DisplayName("O1, O3, O4, O5, O6: the published metrics carry no identifier of a user, a wallet or an operation")
     void metricsCarryNoIdentifiers() throws Exception {
         var email = "metrics-" + UUID.randomUUID() + "@example.com";
         var registration = registrationService.registerCustomer(email, "secret-pass");
@@ -100,6 +100,8 @@ class ManagementPortTest {
         assertThat(metrics)
                 .contains("mypocket_transactions_amount_sum{currency=\"" + wallet.currency() + "\",type=\"CASH_IN\"}")
                 .contains("mypocket_idempotency_replayed_total{operation=\"WITHDRAWAL\"}")
+                .contains("mypocket_outbox_pending ", "mypocket_outbox_pending_age_seconds ")
+                .contains("mypocket_withdrawal_pending ", "mypocket_withdrawal_pending_age_seconds ")
                 .contains("uri=\"/api/v1/wallets/{walletId}\"")
                 .doesNotContain(
                         email,

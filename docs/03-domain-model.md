@@ -185,6 +185,8 @@ The balance of a wallet is `sum(CREDIT) − sum(DEBIT)` of its entries.
 - **O2** Every transfer and withdrawal rejected by a business rule is counted by reason in the `mypocket.transfer.rejected` and `mypocket.withdrawal.rejected` metrics. They count what R1 records; cash-ins have their own metric (CI7).
 - **O3** Every request answered with the stored response of an earlier one (I3, I5) is counted by operation in the `mypocket.idempotency.replayed` metric, and logged with the user id, never with the key, so that a client that retries too much can be noticed and found.
 - **O4** Metrics never carry identifiers (users, wallets, account numbers, references, idempotency keys) or personal data: their labels only take values from small fixed sets, such as a currency or a rejection reason.
+- **O5** The events waiting in the outbox to be published (E1) are measured by count and by the age of the oldest, in the `mypocket.outbox.pending` and `mypocket.outbox.pending.age` metrics. A growing age means the events are not leaving, for example because Kafka is unreachable (E5).
+- **O6** The withdrawals waiting for their settlement (CO6) are measured by count and by the age of the oldest, in the `mypocket.withdrawal.pending` and `mypocket.withdrawal.pending.age` metrics. The figures of O5 and O6 are read from the database each time the metrics are read, so they are the same on every instance and right after a restart; an age is zero when nothing is waiting.
 
 ## Configuration defaults
 

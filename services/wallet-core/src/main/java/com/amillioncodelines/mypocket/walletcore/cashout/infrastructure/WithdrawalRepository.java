@@ -50,4 +50,14 @@ public interface WithdrawalRepository extends JpaRepository<Withdrawal, UUID> {
             where w.status = com.amillioncodelines.mypocket.walletcore.cashout.domain.WithdrawalStatus.PENDING
               and w.nextAttemptAt is not null""")
     List<PendingPayoutStep> pendingSteps();
+
+    @Query("""
+            select count(w) from Withdrawal w
+            where w.status = com.amillioncodelines.mypocket.walletcore.cashout.domain.WithdrawalStatus.PENDING""")
+    long countPending();
+
+    @Query("""
+            select min(w.createdAt) from Withdrawal w
+            where w.status = com.amillioncodelines.mypocket.walletcore.cashout.domain.WithdrawalStatus.PENDING""")
+    Optional<Instant> oldestPending();
 }
